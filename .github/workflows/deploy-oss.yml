@@ -1,0 +1,76 @@
+name: 同步资源到阿里云 OSS
+
+# 什么时候跑：
+#   1. 改了 vendor/mediapipe 或 vendor/models（也就是 OSS 上那 17MB 大文件的源头）
+#   2. 在 Actions 页面手动点「Run workflow」
+# 页面本身仍由 GitHub Pages 托管，这里只负责把大文件同步到 OSS。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vendor/mediapipe/**"
+      - "vendor/models/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只演练不写入（第一次建议保持勾选）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# 同一时间只允许一个同步任务，避免两个 push 互相覆盖
+concurrency:
+  group: oss-sync
+  cancel-in-progress: false
+
+env:
+  OSS_BUCKET: shengdanadd
+  OSS_ENDPOINT: oss-cn-beijing.aliyuncs.com
+  OSS_REGION: cn-beijing
+  OSSUTIL_VERSION: "2.3.0"
+  # 官方 linux-amd64 包的 SHA-256，防止下载被替换
+  OSSUTIL_SHA256: "3ae4d9fc85a7a6e9f5654d1599766f1a3a42a3692870887b5ae9338d582ef65a"
+  DRY_RUN: ${{ inputs.dry_run }}
+
+jobs:
+  sync:
+    name: 上传并校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 检查仓库 Secrets 是否已配置
+        env:
+          AK: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          SK: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+        run: |
+          if [ -z "$AK" ] || [ -z "$SK" ]; then
+            echo "::error::还没有配置 OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET。"
+            echo "::error::请按仓库根目录 OSS自动化.md 的第 3 步，在 Settings → Secrets and variables → Actions 里添加。"
+            exit 1
+          fi
+
+      - name: 安装 ossutil ${OSSUTIL_VERSION}
+        run: |
+          set -euo pipefail
+          url="https://gosspublic.alicdn.com/ossutil/v2/${OSSUTIL_VERSION}/ossutil-${OSSUTIL_VERSION}-linux-amd64.zip"
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/ossutil.zip "$url"
+          echo "${OSSUTIL_SHA256}  /tmp/ossutil.zip" | sha256sum -c -
+          unzip -q /tmp/ossutil.zip -d /tmp/ossutil
+          sudo install -m 755 "/tmp/ossutil/ossutil-${OSSUTIL_VERSION}-linux-amd64/ossutil" /usr/local/bin/ossutil
+          ossutil version
+
+      - name: 上传资源
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+        run: bash scripts/oss-sync.sh
+
+      - name: 线上校验（ETag / Content-Type / CORS）
+        if: ${{ inputs.dry_run != true }}
+        run: bash scripts/oss-verify.sh

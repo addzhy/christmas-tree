@@ -93,6 +93,16 @@ node ../_verify/run.cjs
 - `03-gesture-fist-tree.png` 握拳
 - `04-gesture-pinch-photo.png` 捏合放大照片
 
+## 阿里云 OSS（大文件）与自动同步
+
+`vendor/mediapipe/wasm`、`vendor/models/hand_landmarker.task` 这 17MB 不在 GitHub Pages 上，
+而是放在阿里云 OSS 桶 `shengdanadd`（北京），页面仍由 GitHub Pages 托管。
+
+改完这些文件后不必再手动打开 OSS 控制台：push 到 `main` 会自动触发
+`.github/workflows/deploy-oss.yml` 上传并校验 ETag / Content-Type / CORS。
+
+首次配置（建 RAM 子账号、填 Secrets）见 **[OSS自动化.md](OSS自动化.md)**。
+
 ## 许可
 
 上游为 MIT，可商用。照片素材仅作占位示例，请替换为自己的图片。

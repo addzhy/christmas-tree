@@ -12,8 +12,10 @@ import { CONFIG, STATE } from './config.js';
 import { particleSystem } from './particle.js';
 import { setStatus, setDebug } from './ui.js';
 
-const WASM_PATH = new URL('../vendor/mediapipe/wasm', import.meta.url).href;
-const MODEL_PATH = new URL('../vendor/models/hand_landmarker.task', import.meta.url).href;
+// MediaPipe 的 17MB 资源放在阿里云 OSS（北京），避免 GitHub Pages 国内下载慢。
+// 页面其余部分仍在 GitHub Pages；OSS 使用默认域名，不需要备案。
+const WASM_PATH = 'https://shengdanadd.oss-cn-beijing.aliyuncs.com/mediapipe/wasm';
+const MODEL_PATH = 'https://shengdanadd.oss-cn-beijing.aliyuncs.com/models/hand_landmarker.task';
 
 const MODE_LABEL = {
     TREE: '握拳 · 聚成树',

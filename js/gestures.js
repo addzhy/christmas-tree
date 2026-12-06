@@ -50,33 +50,43 @@ export async function initGestures() {
     handCanvas = document.getElementById('hand-canvas');
     handCtx = handCanvas ? handCanvas.getContext('2d') : null;
 
+    if (!navigator.mediaDevices?.getUserMedia) {
+        disableWebcamUI('触控 / 鼠标模式可用');
+        return false;
+    }
+
+    // 先申请摄像头权限：无摄像头或用户拒绝时，直接跳过 12MB 模型下载，首屏秒开
+    let stream = null;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+        });
+        video.srcObject = stream;
+    } catch (err) {
+        console.warn('[tree] 摄像头不可用，已跳过手势模型加载', err);
+        disableWebcamUI('触控 / 鼠标模式可用');
+        return false;
+    }
+
+    setStatus('正在准备手势模型…');
+
     try {
         const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
         handLandmarker = await createHandLandmarker(vision);
     } catch (err) {
-        console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
-        disableWebcamUI('手势模型加载失败 · 鼠标仍可操作');
+        console.warn('[tree] 手势模型加载失败，仅鼠标/触控可用', err);
+        stream.getTracks().forEach((t) => t.stop());
+        disableWebcamUI('手势加载失败 · 触控仍可操作');
         return false;
     }
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-        disableWebcamUI('此浏览器不支持摄像头 · 鼠标仍可操作');
-        return false;
-    }
-
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-        });
-        video.srcObject = stream;
+    if (video.readyState >= 2) {
+        predictWebcam();
+    } else {
         video.addEventListener('loadeddata', predictWebcam, { once: true });
-        setStatus('隐私模式 · 伸手显示骨架');
-        return true;
-    } catch (err) {
-        console.warn('[tree] 摄像头不可用', err);
-        disableWebcamUI('摄像头不可用 · 鼠标仍可操作');
-        return false;
     }
+    setStatus('隐私模式 · 伸手显示骨架');
+    return true;
 }
 
 async function createHandLandmarker(vision) {

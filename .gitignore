@@ -15,3 +15,6 @@ node_modules/
 admin/.tmp/
 admin/out/
 admin/node_modules/
+
+# 礼物照片密钥（只在本机，绝不提交）
+admin/keys/

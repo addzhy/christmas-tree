@@ -24,6 +24,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const TMP_DIR = path.join(__dirname, '.tmp');
 const OUT_DIR = path.join(__dirname, 'out');
+const KEYS_DIR = path.join(__dirname, 'keys');
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
@@ -128,6 +129,41 @@ function cleanText(value, max) {
 
 function newGiftId() {
     return 'g-' + crypto.randomBytes(4).toString('hex');
+}
+
+/* ---------- 照片加密 ---------- */
+
+// 客户照片在仓库里只存密文：AES-256-GCM，每张图独立 IV。
+// 密钥只放进客户链接的 # 后面（浏览器不会把 # 之后的内容发给服务器），
+// 所以翻仓库、爬虫、搜索引擎拿到的都只是乱码。
+const ENC_MAGIC = Buffer.from('XG01');   // 文件头，认格式用
+const ENC_ALGO = 'aes-256-gcm';
+const KEY_BYTES = 32;
+
+function encryptPhoto(plain, key) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv(ENC_ALGO, key, iv);
+    const body = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    return Buffer.concat([ENC_MAGIC, iv, body]);
+}
+
+// 密钥单独存在 admin/keys/，已 gitignore；丢了就无法为旧图片生成链接
+async function writeGiftKey(id, keyToken) {
+    await fsp.mkdir(KEYS_DIR, { recursive: true });
+    await fsp.writeFile(
+        path.join(KEYS_DIR, `${id}.json`),
+        JSON.stringify({ id, key: keyToken, createdAt: new Date().toISOString() }, null, 2) + '\n',
+        { mode: 0o600 }
+    );
+}
+
+async function readGiftKey(id) {
+    try {
+        const data = JSON.parse(await fsp.readFile(path.join(KEYS_DIR, `${id}.json`), 'utf8'));
+        return typeof data.key === 'string' && data.key ? data.key : null;
+    } catch {
+        return null;
+    }
 }
 
 async function ensureDirs() {
@@ -298,11 +334,15 @@ async function buildGift(body) {
     const photosDir = path.join(giftDir, 'photos');
     await fsp.mkdir(photosDir, { recursive: true });
 
+    const key = crypto.randomBytes(KEY_BYTES);
+    const keyToken = key.toString('base64url');
+
     const names = [];
     for (let i = 0; i < photos.length; i++) {
         const input = path.join(TMP_DIR, body.sessionId, photos[i].file);
-        const outputName = String(i + 1).padStart(2, '0') + '.jpg';
-        const output = path.join(photosDir, outputName);
+        const baseName = String(i + 1).padStart(2, '0');
+        const plainPath = path.join(photosDir, baseName + '.jpg');
+        const encPath = path.join(photosDir, baseName + '.enc');
 
         try {
             // 只缩小、不放大：小图保持原尺寸，大图长边压到 1600
@@ -325,21 +365,27 @@ async function buildGift(body) {
                 ...resize,
                 '-s', 'formatOptions', '82',
                 input,
-                '--out', output,
+                '--out', plainPath,
             ], { timeout: 30000 });
         } catch (err) {
             const reason = (err.stderr || err.message || '').toString().trim().split('\n')[0];
             throw new Error(`照片处理失败：${photos[i].name}${reason ? '（' + reason + '）' : ''}`);
         }
 
-        const stat = await fsp.stat(output).catch(() => null);
+        const stat = await fsp.stat(plainPath).catch(() => null);
         if (!stat || stat.size < 500) throw new Error(`照片处理失败：${photos[i].name}`);
-        names.push(outputName);
+
+        // 压缩后的 JPEG 立刻加密成 .enc，明文不落进 gifts/（也就不会进 git）
+        const plain = await fsp.readFile(plainPath);
+        await fsp.writeFile(encPath, encryptPhoto(plain, key));
+        await fsp.rm(plainPath, { force: true });
+        names.push(baseName + '.enc');
     }
 
     const generatedAt = new Date().toISOString();
-    const config = { title, eyebrow, palette, photos: names, generatedAt };
+    const config = { v: 2, enc: ENC_ALGO, title, eyebrow, palette, photos: names, generatedAt };
     await fsp.writeFile(path.join(giftDir, 'config.json'), JSON.stringify(config, null, 2) + '\n');
+    await writeGiftKey(id, keyToken);
 
     return {
         id,
@@ -347,9 +393,10 @@ async function buildGift(body) {
         eyebrow,
         palette,
         photos: names.length,
+        encrypted: true,
         generatedAt,
-        localUrl: `http://127.0.0.1:${PORT}/?id=${id}&preview=1`,
-        liveUrl: `${settings.siteBase}/?id=${id}`,
+        localUrl: `http://127.0.0.1:${PORT}/?id=${id}&preview=1#k=${keyToken}`,
+        liveUrl: `${settings.siteBase}/?id=${id}#k=${keyToken}`,
     };
 }
 
@@ -396,6 +443,12 @@ async function publishGift(id, step) {
     const giftDir = path.join(ROOT, 'gifts', id);
     if (!fs.existsSync(path.join(giftDir, 'config.json'))) throw new Error('本地没有这个礼物，请先生成预览');
 
+    // 先确认密钥还在，避免推完才发现链接拼不出来
+    const keyToken = await readGiftKey(id);
+    if (!keyToken) {
+        throw new Error('找不到这个礼物的照片密钥，请重新生成预览再发布（密钥只保存在本机 admin/keys/）');
+    }
+
     step('提交到本机 git…');
     await git(['add', `gifts/${id}`]);
 
@@ -413,7 +466,7 @@ async function publishGift(id, step) {
     const config = JSON.parse(await fsp.readFile(path.join(giftDir, 'config.json'), 'utf8'));
     await waitForPages(id, config.generatedAt, step);
 
-    return { id, liveUrl: `${settings.siteBase}/?id=${id}` };
+    return { id, liveUrl: `${settings.siteBase}/?id=${id}#k=${keyToken}` };
 }
 
 /* ---------- 海报 ---------- */
@@ -457,7 +510,8 @@ async function renderPoster(id, step) {
         });
 
         step('打开礼物页面…');
-        const url = `http://127.0.0.1:${PORT}/?id=${id}&preview=1`;
+        const keyToken = await readGiftKey(id);
+        const url = `http://127.0.0.1:${PORT}/?id=${id}&preview=1${keyToken ? `#k=${keyToken}` : ''}`;
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.waitForFunction(() => !document.querySelector('#loader'), { timeout: 30000 });
 
@@ -572,6 +626,7 @@ async function listenOn(port) {
 async function main() {
     await fsp.mkdir(TMP_DIR, { recursive: true });
     await fsp.mkdir(OUT_DIR, { recursive: true });
+    await fsp.mkdir(KEYS_DIR, { recursive: true });
 
     // 清掉上次残留的上传临时文件
     for (const name of await fsp.readdir(TMP_DIR).catch(() => [])) {

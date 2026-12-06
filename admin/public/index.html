@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>圣诞树 · 定制后台</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050d1a'/%3E%3Cpath d='M32 6l3.6 7.6 8.4 1.2-6.1 5.9 1.5 8.3L32 25.1l-7.4 3.9 1.5-8.3-6.1-5.9 8.4-1.2z' fill='%23ffd966'/%3E%3Cpath d='M32 28l12 26H20z' fill='%230f6b35'/%3E%3Crect x='28' y='52' width='8' height='6' rx='1' fill='%23ffd966'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="topbar">
+        <div>
+            <div class="kicker">LOCAL STUDIO</div>
+            <h1>圣诞树定制后台</h1>
+            <p class="sub">拖照片、写祝福、点生成。只在这台电脑上运行。</p>
+        </div>
+        <div class="badge"><span class="dot"></span> 本机 · 不上传第三方</div>
+    </header>
+
+    <main>
+        <section class="panel">
+            <div class="step-head">
+                <span class="step-no">1</span>
+                <div>
+                    <h2>照片</h2>
+                    <p>建议 6–12 张，JPG / PNG / WebP；HEIC 会自动转 JPG。</p>
+                </div>
+            </div>
+
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择照片">
+                <input id="fileInput" type="file" accept="image/*,.heic,.heif" multiple hidden>
+                <div class="drop-icon">＋</div>
+                <strong>拖照片到这里</strong>
+                <span>或点击选择文件</span>
+            </div>
+
+            <div id="photoList" class="photo-list"></div>
+            <p id="photoEmpty" class="hint">还没有照片。先放 6 张左右，效果最稳。</p>
+
+            <div class="step-head">
+                <span class="step-no">2</span>
+                <div>
+                    <h2>文字与配色</h2>
+                    <p>祝福语会显示为标题下的小字，建议 30 字以内。</p>
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="giftId">客户 ID <button id="regenId" class="mini" type="button">换一个</button></label>
+                <input id="giftId" spellcheck="false" autocomplete="off">
+                <p class="hint">只用于链接，不要用姓名或手机号。</p>
+            </div>
+
+            <div class="field">
+                <label for="title">大标题</label>
+                <input id="title" maxlength="24" placeholder="For 林女士">
+            </div>
+
+            <div class="field">
+                <label for="eyebrow">祝福语（短句）</label>
+                <input id="eyebrow" maxlength="40" placeholder="愿你的每一天都有光">
+            </div>
+
+            <div class="field">
+                <label for="palette">主题色</label>
+                <select id="palette">
+                    <option value="pink">粉金 · Rose</option>
+                    <option value="gold">香槟金 · Gold</option>
+                    <option value="frost">冰雪蓝 · Frost</option>
+                </select>
+            </div>
+
+            <div class="actions">
+                <button id="previewBtn" class="primary" type="button">生成预览</button>
+                <button id="publishBtn" type="button" disabled>发布到线上</button>
+                <button id="posterBtn" type="button" disabled>生成海报</button>
+            </div>
+
+            <label class="consent">
+                <input type="checkbox" id="consent">
+                <span>我已获得客户同意，照片可以公开在网页上</span>
+            </label>
+            <p class="hint">发布后照片会写入公开的 GitHub 仓库；拿到链接或翻仓库的人都能看到。没有授权不要发布。</p>
+
+            <div id="log" class="log" aria-live="polite"></div>
+        </section>
+
+        <section class="panel preview-panel">
+            <div class="step-head">
+                <span class="step-no">3</span>
+                <div>
+                    <h2>预览与交付</h2>
+                    <p>先预览，确认照片和文字后再发布。</p>
+                </div>
+            </div>
+
+            <div class="phone-shell">
+                <iframe id="previewFrame" title="客户页预览"></iframe>
+                <div id="previewHint" class="preview-hint">生成预览后，这里会出现客户看到的样子</div>
+            </div>
+
+            <div id="result" class="result" hidden>
+                <div class="field">
+                    <label for="liveUrl">客户链接</label>
+                    <div class="copy-row">
+                        <input id="liveUrl" readonly>
+                        <button id="copyLink" class="mini" type="button">复制</button>
+                    </div>
+                </div>
+
+                <div class="qr-row">
+                    <canvas id="qrCanvas" width="180" height="180"></canvas>
+                    <div>
+                        <strong>二维码</strong>
+                        <p>发给客户，扫码就能打开。</p>
+                        <button id="downloadQr" class="mini" type="button">下载二维码</button>
+                    </div>
+                </div>
+
+                <div id="posterBox" class="poster-box" hidden>
+                    <img id="posterImg" alt="海报预览">
+                    <a id="downloadPoster" class="mini button-link" download>下载海报（1080×1920）</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="vendor/qrcode.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

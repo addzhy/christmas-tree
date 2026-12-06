@@ -15,6 +15,8 @@ import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { particleSystem } from './particle.js';
 
 const INTRO_DURATION = 3.2;
+// ?preview=1：后台预览 / 海报模式，不开摄像头、不显示控件
+const IS_PREVIEW = new URLSearchParams(location.search).has('preview');
 
 let lastMode = STATE.mode;
 let heartBurstTimer = 0;
@@ -43,6 +45,8 @@ async function boot() {
     initPhotos();
     initUI();
 
+    if (IS_PREVIEW) document.body.classList.add('preview-mode');
+
     if (!isDemoMode()) {
         document.body.classList.add('intro-playing');
     } else {
@@ -55,7 +59,7 @@ async function boot() {
 
     loadInitialPhotos();
 
-    if (isDemoMode()) return;
+    if (isDemoMode() || IS_PREVIEW) return;
 
     setStatus('正在加载手势模型…');
     initGestures().then((ok) => {

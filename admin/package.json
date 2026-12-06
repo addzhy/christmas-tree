@@ -1,0 +1,13 @@
+{
+  "name": "grand-luxury-tree-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local admin studio for the Grand Luxury Tree gift site",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

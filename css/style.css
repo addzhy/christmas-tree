@@ -507,3 +507,13 @@ input[type='file'] {
 @media (prefers-reduced-motion: reduce) {
     #onboarding { animation: none; }
 }
+
+
+/* ============ 后台预览 / 海报模式 ============ */
+/* ?preview=1 时隐藏交互控件，只保留树和标题；后台 iframe 和海报共用 */
+.preview-mode #webcam-wrapper,
+.preview-mode #onboarding,
+.preview-mode .controls-wrapper,
+.preview-mode #mode-dock {
+    display: none !important;
+}

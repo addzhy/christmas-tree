@@ -10,3 +10,8 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# 定制后台的本地数据（不上传）
+admin/.tmp/
+admin/out/
+admin/node_modules/

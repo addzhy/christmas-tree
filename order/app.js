@@ -4,8 +4,8 @@
 import { ORDER_CONFIG } from './settings.js';
 
 const ENC_MAGIC = new TextEncoder().encode('XG01');
-const MAX_EDGE = 1600;
-const JPEG_QUALITY = 0.84;
+const MAX_EDGE = 1200;
+const JPEG_QUALITY = 0.78;
 
 const state = {
     photos: [], // [{ id, name, dataUrl, jpegBytes }]
@@ -495,7 +495,8 @@ async function generateDirectlyInFreeMode() {
             : '/api/local-gift';
         const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            // 使用 text/plain 触发 CORS 简单请求，跳过 OPTIONS 预检，微信内置浏览器更稳
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
             body: JSON.stringify({ code, config, files }),
         });
         const data = await res.json();

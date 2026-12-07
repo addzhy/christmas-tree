@@ -1,0 +1,518 @@
+/**
+ * 客户自助 3D 预览 + 扫码支付 + 浏览器端 AES-256-GCM 加密 + 秒级出链
+ */
+import { ORDER_CONFIG } from './settings.js';
+
+const ENC_MAGIC = new TextEncoder().encode('XG01');
+const MAX_EDGE = 1600;
+const JPEG_QUALITY = 0.84;
+
+const state = {
+    photos: [], // [{ id, name, dataUrl, jpegBytes }]
+    title: 'Merry Christmas',
+    eyebrow: 'Nocturne Starlight Edition',
+    palette: 'pink',
+    channel: ORDER_CONFIG.payChannels[0]?.id || 'wechat',
+    currentOrder: null,
+    pollTimer: null,
+    frameReady: false,
+};
+
+const els = {
+    frame: document.getElementById('preview-frame'),
+    brandBadge: document.getElementById('brand-badge'),
+    photoInput: document.getElementById('photo-input'),
+    dropzone: document.getElementById('dropzone'),
+    thumbGrid: document.getElementById('thumb-grid'),
+    photoCounter: document.getElementById('photo-counter'),
+    inputTitle: document.getElementById('input-title'),
+    inputEyebrow: document.getElementById('input-eyebrow'),
+    palettePicker: document.getElementById('palette-picker'),
+    priceRow: document.getElementById('price-row'),
+    priceValue: document.getElementById('price-value'),
+    unlockBtn: document.getElementById('unlock-btn'),
+    unlockBtnText: document.getElementById('unlock-btn-text'),
+    footerTip: document.getElementById('footer-tip'),
+    payModal: document.getElementById('pay-modal'),
+    payModalClose: document.getElementById('pay-modal-close'),
+    channelTabs: document.getElementById('channel-tabs'),
+    payQrBox: document.getElementById('pay-qr-box'),
+    payAmountLine: document.getElementById('pay-amount-line'),
+    payStatusText: document.getElementById('pay-status-text'),
+    mockPayBtn: document.getElementById('mock-pay-btn'),
+    directPayLink: document.getElementById('direct-pay-link'),
+    resultModal: document.getElementById('result-modal'),
+    resultQrBox: document.getElementById('result-qr-box'),
+    resultLinkInput: document.getElementById('result-link-input'),
+    copyLinkBtn: document.getElementById('copy-link-btn'),
+    downloadQrBtn: document.getElementById('download-qr-btn'),
+    openGiftBtn: document.getElementById('open-gift-btn'),
+    toast: document.getElementById('toast'),
+};
+
+function showToast(text, duration = 2200) {
+    els.toast.textContent = text;
+    els.toast.hidden = false;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => {
+        els.toast.hidden = true;
+    }, duration);
+}
+
+function initPricingUI() {
+    if (ORDER_CONFIG.brandName) {
+        els.brandBadge.textContent = ORDER_CONFIG.brandName;
+    }
+    if (typeof ORDER_CONFIG.price === 'number' && ORDER_CONFIG.price > 0) {
+        const formatted = `${ORDER_CONFIG.currency || '¥'}${ORDER_CONFIG.price.toFixed(2).replace(/\.00$/, '')}`;
+        els.priceRow.hidden = false;
+        els.priceValue.textContent = formatted;
+        els.unlockBtnText.textContent = `立即解锁永久专属链接 · ${formatted}`;
+    } else {
+        els.priceRow.hidden = true;
+        els.unlockBtnText.textContent = '解锁永久专属链接';
+    }
+}
+
+/* ---------- 实时 3D 预览通信 ---------- */
+
+function postToPreview(payload) {
+    if (!els.frame?.contentWindow) return;
+    els.frame.contentWindow.postMessage(payload, location.origin);
+}
+
+function syncBrandingToPreview() {
+    postToPreview({
+        type: 'studio:branding',
+        title: state.title,
+        eyebrow: state.eyebrow,
+    });
+}
+
+function syncPhotosToPreview() {
+    postToPreview({
+        type: 'studio:photos',
+        urls: state.photos.map((p) => p.dataUrl),
+    });
+}
+
+function reloadPreviewPalette(palette) {
+    state.palette = palette;
+    state.frameReady = false;
+    const qs = new URLSearchParams({
+        studio: '1',
+        palette,
+        title: state.title,
+        eyebrow: state.eyebrow,
+    });
+    els.frame.src = `../?${qs.toString()}`;
+}
+
+window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin) return;
+    if (event.data?.type === 'studio:ready') {
+        state.frameReady = true;
+        syncBrandingToPreview();
+        if (state.photos.length) syncPhotosToPreview();
+    }
+});
+
+/* ---------- 照片压缩与管理 ---------- */
+
+async function compressImageToJpeg(file) {
+    const bitmap = await createImageBitmap(file);
+    let { width, height } = bitmap;
+    const maxDim = Math.max(width, height);
+    if (maxDim > MAX_EDGE) {
+        const scale = MAX_EDGE / maxDim;
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
+    const buffer = await blob.arrayBuffer();
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    return {
+        id: crypto.randomUUID(),
+        name: file.name || 'photo.jpg',
+        dataUrl,
+        jpegBytes: new Uint8Array(buffer),
+    };
+}
+
+async function handleFiles(fileList) {
+    const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!incoming.length) return;
+
+    const room = ORDER_CONFIG.maxPhotos - state.photos.length;
+    if (room <= 0) {
+        showToast(`最多上传 ${ORDER_CONFIG.maxPhotos} 张照片`);
+        return;
+    }
+
+    const batch = incoming.slice(0, room);
+    showToast(`正在处理 ${batch.length} 张照片…`, 1500);
+
+    for (const file of batch) {
+        try {
+            const item = await compressImageToJpeg(file);
+            state.photos.push(item);
+        } catch (err) {
+            console.warn('[order] 图片处理失败', file.name, err);
+        }
+    }
+
+    renderThumbs();
+    syncPhotosToPreview();
+}
+
+function renderThumbs() {
+    els.photoCounter.textContent = `${state.photos.length} / ${ORDER_CONFIG.maxPhotos}`;
+    els.thumbGrid.hidden = state.photos.length === 0;
+    els.thumbGrid.innerHTML = '';
+
+    state.photos.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'thumb-item';
+        div.innerHTML = `
+            <img src="${item.dataUrl}" alt="">
+            <div class="thumb-actions">
+                <button class="thumb-btn" data-act="left" type="button" title="前移">←</button>
+                <button class="thumb-btn" data-act="del" type="button" title="删除">×</button>
+                <button class="thumb-btn" data-act="right" type="button" title="后移">→</button>
+            </div>
+        `;
+        div.querySelector('[data-act="left"]').onclick = () => {
+            if (idx === 0) return;
+            [state.photos[idx - 1], state.photos[idx]] = [state.photos[idx], state.photos[idx - 1]];
+            renderThumbs();
+            syncPhotosToPreview();
+        };
+        div.querySelector('[data-act="right"]').onclick = () => {
+            if (idx === state.photos.length - 1) return;
+            [state.photos[idx + 1], state.photos[idx]] = [state.photos[idx], state.photos[idx + 1]];
+            renderThumbs();
+            syncPhotosToPreview();
+        };
+        div.querySelector('[data-act="del"]').onclick = () => {
+            state.photos.splice(idx, 1);
+            renderThumbs();
+            syncPhotosToPreview();
+        };
+        els.thumbGrid.appendChild(div);
+    });
+
+    els.footerTip.textContent = state.photos.length
+        ? `已选 ${state.photos.length} 张照片，点击上方「爱心影片」即可试看环绕效果`
+        : '先上传至少 1 张照片，满意后再解锁';
+}
+
+/* ---------- 浏览器本地 AES-256-GCM 加密（格式与 js/gift.js 完全一致） ---------- */
+
+function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function bytesToBase64(bytes) {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+}
+
+async function encryptAllPhotosClientSide() {
+    const rawKey = crypto.getRandomValues(new Uint8Array(32));
+    const keyToken = bytesToBase64Url(rawKey);
+    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt']);
+
+    const files = [];
+    const names = [];
+
+    for (let i = 0; i < state.photos.length; i++) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const cipherBuf = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv },
+            cryptoKey,
+            state.photos[i].jpegBytes
+        );
+        const cipherBytes = new Uint8Array(cipherBuf);
+        const packet = new Uint8Array(ENC_MAGIC.length + iv.length + cipherBytes.length);
+        packet.set(ENC_MAGIC, 0);
+        packet.set(iv, ENC_MAGIC.length);
+        packet.set(cipherBytes, ENC_MAGIC.length + iv.length);
+
+        const filename = `${String(i + 1).padStart(2, '0')}.enc`;
+        names.push(filename);
+        files.push({
+            name: filename,
+            base64: bytesToBase64(packet),
+        });
+    }
+
+    const config = {
+        v: 2,
+        enc: 'aes-256-gcm',
+        title: state.title.trim() || 'For You',
+        eyebrow: state.eyebrow.trim(),
+        palette: state.palette,
+        photos: names,
+        generatedAt: new Date().toISOString(),
+    };
+
+    return { keyToken, config, files };
+}
+
+/* ---------- 二维码渲染 ---------- */
+
+function renderQrCode(container, text) {
+    container.innerHTML = '';
+    if (typeof window.QRCode === 'function') {
+        new window.QRCode(container, {
+            text,
+            width: 172,
+            height: 172,
+            colorDark: '#12081a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel?.M ?? 0,
+        });
+    } else {
+        container.textContent = text;
+    }
+}
+
+/* ---------- 支付与自动出链流程 ---------- */
+
+function stopPolling() {
+    if (state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+    }
+}
+
+function renderChannelTabs() {
+    els.channelTabs.innerHTML = '';
+    ORDER_CONFIG.payChannels.forEach((ch) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `channel-tab ${state.channel === ch.id ? 'active' : ''}`;
+        btn.textContent = ch.label;
+        btn.onclick = () => {
+            if (state.channel === ch.id) return;
+            state.channel = ch.id;
+            renderChannelTabs();
+            createOrderAndShowQr();
+        };
+        els.channelTabs.appendChild(btn);
+    });
+}
+
+async function createOrderAndShowQr() {
+    stopPolling();
+    els.payQrBox.innerHTML = '<div class="qr-loading">正在创建安全订单…</div>';
+    els.payStatusText.textContent = '请稍候，正在拉起收款二维码…';
+    els.mockPayBtn.hidden = true;
+    els.directPayLink.hidden = true;
+
+    try {
+        const res = await fetch(`${ORDER_CONFIG.apiBase}/api/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                channel: state.channel,
+                photoCount: state.photos.length,
+                palette: state.palette,
+                amount: ORDER_CONFIG.price,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '创建订单失败');
+
+        state.currentOrder = data;
+        renderQrCode(els.payQrBox, data.qrData || data.payUrl);
+
+        if (typeof data.amount === 'number' && data.amount > 0) {
+            els.payAmountLine.hidden = false;
+            els.payAmountLine.textContent = `${ORDER_CONFIG.currency || '¥'}${data.amount.toFixed(2).replace(/\.00$/, '')}`;
+        } else {
+            els.payAmountLine.hidden = true;
+        }
+
+        const channelLabel = state.channel === 'alipay' ? '支付宝' : '微信';
+        els.payStatusText.textContent = data.mode === 'mock'
+            ? '当前为本地模拟收款模式，可点击下方按钮体验完整加密出链流程'
+            : `请使用${channelLabel}扫码完成支付，支付成功后自动加密生成永久链接`;
+
+        if (data.mode === 'mock') {
+            els.mockPayBtn.hidden = false;
+        } else if (data.payUrl && /^https?:\/\//.test(data.payUrl)) {
+            els.directPayLink.href = data.payUrl;
+            els.directPayLink.hidden = false;
+        }
+
+        state.pollTimer = setInterval(pollOrderStatus, 2200);
+    } catch (err) {
+        els.payQrBox.innerHTML = '<div class="qr-loading">支付服务未启动</div>';
+        els.payStatusText.textContent = `无法连接收款服务（${err.message}）。请确认 checkout-api 已启动或已配置线上接口地址。`;
+    }
+}
+
+async function pollOrderStatus() {
+    if (!state.currentOrder?.orderId) return;
+    try {
+        const res = await fetch(`${ORDER_CONFIG.apiBase}/api/orders/${state.currentOrder.orderId}`, {
+            cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.status === 'paid') {
+            stopPolling();
+            await fulfillPaidOrder(data.orderId, data.uploadToken);
+        }
+    } catch {
+        // 网络抖动忽略，继续轮询
+    }
+}
+
+async function fulfillPaidOrder(orderId, uploadToken) {
+    els.mockPayBtn.hidden = true;
+    els.payStatusText.textContent = '支付成功！正在你本机加密照片并生成永久专属链接…';
+
+    try {
+        const { keyToken, config, files } = await encryptAllPhotosClientSide();
+        const res = await fetch(`${ORDER_CONFIG.apiBase}/api/orders/${orderId}/fulfill`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uploadToken, config, files }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '生成链接失败');
+
+        const base = (data.siteBase || ORDER_CONFIG.siteBase).replace(/\/+$/, '');
+        const srcParam = data.storage === 'oss' ? '&src=oss' : '';
+        const finalUrl = `${base}/?id=${data.giftId}${srcParam}#k=${keyToken}`;
+
+        els.payModal.hidden = true;
+        showResultModal(finalUrl);
+    } catch (err) {
+        els.payStatusText.textContent = `生成专属链接失败：${err.message}，请重试或联系店主`;
+    }
+}
+
+function showResultModal(finalUrl) {
+    els.resultLinkInput.value = finalUrl;
+    els.openGiftBtn.href = finalUrl;
+    renderQrCode(els.resultQrBox, finalUrl);
+    els.resultModal.hidden = false;
+}
+
+/* ---------- 事件绑定 ---------- */
+
+function bindEvents() {
+    document.querySelectorAll('.stage-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.stage-mode-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            postToPreview({ type: 'studio:mode', mode: btn.dataset.mode });
+        });
+    });
+
+    els.photoInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+        e.target.value = '';
+    });
+
+    els.dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add('drag-over');
+    });
+    els.dropzone.addEventListener('dragleave', () => els.dropzone.classList.remove('drag-over'));
+    els.dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove('drag-over');
+        handleFiles(e.dataTransfer.files);
+    });
+
+    els.inputTitle.addEventListener('input', () => {
+        state.title = els.inputTitle.value;
+        syncBrandingToPreview();
+    });
+
+    els.inputEyebrow.addEventListener('input', () => {
+        state.eyebrow = els.inputEyebrow.value;
+        syncBrandingToPreview();
+    });
+
+    els.palettePicker.querySelectorAll('.palette-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const p = btn.dataset.palette;
+            if (!p || p === state.palette) return;
+            els.palettePicker.querySelectorAll('.palette-chip').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            reloadPreviewPalette(p);
+        });
+    });
+
+    els.unlockBtn.addEventListener('click', () => {
+        if (!state.photos.length) {
+            showToast('请先上传至少 1 张照片再解锁');
+            return;
+        }
+        renderChannelTabs();
+        els.payModal.hidden = false;
+        createOrderAndShowQr();
+    });
+
+    els.payModalClose.addEventListener('click', () => {
+        stopPolling();
+        els.payModal.hidden = true;
+    });
+
+    els.mockPayBtn.addEventListener('click', async () => {
+        if (!state.currentOrder?.orderId) return;
+        els.mockPayBtn.disabled = true;
+        try {
+            await fetch(`${ORDER_CONFIG.apiBase}/api/orders/${state.currentOrder.orderId}/mock-pay`, {
+                method: 'POST',
+            });
+            await pollOrderStatus();
+        } finally {
+            els.mockPayBtn.disabled = false;
+        }
+    });
+
+    els.copyLinkBtn.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(els.resultLinkInput.value);
+            showToast('已复制完整专属链接');
+        } catch {
+            els.resultLinkInput.select();
+            document.execCommand('copy');
+            showToast('已复制完整专属链接');
+        }
+    });
+
+    els.downloadQrBtn.addEventListener('click', () => {
+        const canvas = els.resultQrBox.querySelector('canvas');
+        const img = els.resultQrBox.querySelector('img');
+        const url = canvas ? canvas.toDataURL('image/png') : img?.src;
+        if (!url) return;
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `christmas-tree-gift-qr.png`;
+        a.click();
+    });
+}
+
+initPricingUI();
+bindEvents();

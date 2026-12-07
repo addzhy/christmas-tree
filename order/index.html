@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>定制你的专属 3D 圣诞树 · 实时预览与解锁</title>
+    <meta name="description" content="上传照片即可实时预览专属 3D 粒子圣诞树与爱心环绕影片，解锁生成永久加密分享链接。">
+    <meta name="theme-color" content="#0b0510">
+    <link rel="stylesheet" href="../css/fonts.css">
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="studio-shell">
+        <!-- 左侧 / 顶部：实时 3D 交互预览舞台 -->
+        <section class="preview-stage" aria-label="实时3D预览">
+            <iframe
+                id="preview-frame"
+                title="3D 圣诞树实时预览"
+                src="../?studio=1&palette=pink"
+                allow="autoplay"
+            ></iframe>
+
+            <div class="stage-top-bar">
+                <span class="brand-badge" id="brand-badge">Nocturne Starlight · 专属定制</span>
+                <span class="preview-pill">实时 3D 预览</span>
+            </div>
+
+            <div class="stage-mode-bar" role="group" aria-label="预览形态切换">
+                <button class="stage-mode-btn active" data-mode="TREE" type="button">圣诞树</button>
+                <button class="stage-mode-btn" data-mode="HEART" type="button">爱心影片</button>
+                <button class="stage-mode-btn" data-mode="SCATTER" type="button">星云</button>
+            </div>
+        </section>
+
+        <!-- 右侧 / 底部：客户自助定制与付费解锁工作台 -->
+        <aside class="studio-panel" aria-label="定制配置与解锁">
+            <div class="panel-scroll">
+                <header class="panel-header">
+                    <span class="panel-eyebrow">BESPOKE 3D GIFT</span>
+                    <h1>定制你的专属圣诞树</h1>
+                    <p class="panel-sub">上传照片即可在左侧实时体验 3D 圣诞树与比耶爱心影片，满意后一键解锁永久专属链接。</p>
+                </header>
+
+                <!-- 步骤 1：上传照片 -->
+                <section class="form-card">
+                    <div class="card-head">
+                        <span class="step-tag">01</span>
+                        <h2>上传回忆照片</h2>
+                        <span class="photo-counter" id="photo-counter">0 / 12</span>
+                    </div>
+
+                    <label class="upload-dropzone" id="dropzone">
+                        <input type="file" id="photo-input" accept="image/*" multiple>
+                        <div class="dropzone-icon" aria-hidden="true">✦</div>
+                        <div class="dropzone-title">点击选择或拖入照片</div>
+                        <div class="dropzone-hint">建议 6–12 张 · 支持 JPG / PNG / WebP · 照片在你的浏览器本地加密</div>
+                    </label>
+
+                    <div class="thumb-grid" id="thumb-grid" hidden></div>
+                </section>
+
+                <!-- 步骤 2：文字与主题色 -->
+                <section class="form-card">
+                    <div class="card-head">
+                        <span class="step-tag">02</span>
+                        <h2>专属文字与主题色</h2>
+                    </div>
+
+                    <div class="field">
+                        <label for="input-title">主标题（显示在树顶上方）</label>
+                        <input id="input-title" type="text" maxlength="40" value="Merry Christmas" placeholder="例如：For 亲爱的你 / Merry Christmas">
+                    </div>
+
+                    <div class="field">
+                        <label for="input-eyebrow">副标题 / 纪念短句（可选）</label>
+                        <input id="input-eyebrow" type="text" maxlength="60" value="Nocturne Starlight Edition" placeholder="例如：2026 Winter · Only For You">
+                    </div>
+
+                    <div class="field">
+                        <label>选择主题配色</label>
+                        <div class="palette-picker" id="palette-picker">
+                            <button class="palette-chip active" data-palette="pink" type="button">
+                                <span class="swatch swatch-pink"></span>
+                                <span>玫瑰粉金</span>
+                            </button>
+                            <button class="palette-chip" data-palette="gold" type="button">
+                                <span class="swatch swatch-gold"></span>
+                                <span>香槟流金</span>
+                            </button>
+                            <button class="palette-chip" data-palette="frost" type="button">
+                                <span class="swatch swatch-frost"></span>
+                                <span>冰雪星蓝</span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 隐私与交付说明 -->
+                <section class="trust-strip">
+                    <div class="trust-item">🔒 端到端加密：照片仅在你本机加密，无人可偷窥</div>
+                    <div class="trust-item">⚡ 付款秒出链：自动生成专属链接与精美二维码</div>
+                    <div class="trust-item">📱 微信直开：支持手机触控、手势互动与纯净录屏</div>
+                </section>
+            </div>
+
+            <!-- 底部吸底解锁操作栏 -->
+            <footer class="panel-footer">
+                <div class="price-row" id="price-row" hidden>
+                    <span class="price-label">专属定制解锁</span>
+                    <strong class="price-value" id="price-value"></strong>
+                </div>
+                <button class="unlock-btn" id="unlock-btn" type="button">
+                    <span id="unlock-btn-text">解锁永久专属链接</span>
+                </button>
+                <p class="footer-tip" id="footer-tip">先上传至少 1 张照片，满意后再解锁</p>
+            </footer>
+        </aside>
+    </div>
+
+    <!-- 支付弹窗 -->
+    <div class="modal-backdrop" id="pay-modal" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
+            <button class="modal-close" id="pay-modal-close" type="button" aria-label="关闭">×</button>
+            <span class="modal-eyebrow">SECURE CHECKOUT</span>
+            <h2 id="pay-modal-title">扫码完成支付解锁</h2>
+
+            <div class="channel-tabs" id="channel-tabs"></div>
+
+            <div class="qr-stage">
+                <div class="qr-box" id="pay-qr-box">
+                    <div class="qr-loading">正在创建订单…</div>
+                </div>
+                <p class="pay-amount-line" id="pay-amount-line" hidden></p>
+                <p class="pay-status-text" id="pay-status-text">请使用微信或支付宝扫描上方二维码</p>
+            </div>
+
+            <div class="pay-actions">
+                <button class="ghost-btn" id="mock-pay-btn" type="button" hidden>模拟支付成功（本地调试）</button>
+                <a class="primary-link-btn" id="direct-pay-link" href="#" target="_blank" rel="noopener" hidden>跳转支付页面</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 交付成功弹窗（永久专属链接 + 二维码） -->
+    <div class="modal-backdrop" id="result-modal" hidden>
+        <div class="modal-card result-card" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+            <span class="modal-eyebrow">YOUR EXCLUSIVE GIFT IS READY</span>
+            <h2 id="result-modal-title">专属圣诞树已生成</h2>
+            <p class="result-desc">请务必保存完整链接或下方二维码（链接中的密钥仅存放在你的设备中，切勿截断）。</p>
+
+            <div class="result-qr-wrap">
+                <div class="qr-box" id="result-qr-box"></div>
+            </div>
+
+            <div class="link-copy-box">
+                <input id="result-link-input" type="text" readonly>
+                <button class="copy-btn" id="copy-link-btn" type="button">复制链接</button>
+            </div>
+
+            <div class="result-actions">
+                <button class="ghost-btn" id="download-qr-btn" type="button">保存二维码</button>
+                <a class="unlock-btn result-open-btn" id="open-gift-btn" href="#" target="_blank" rel="noopener">立即打开体验</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <script src="./vendor/qrcode.js"></script>
+    <script type="module" src="./app.js"></script>
+</body>
+</html>

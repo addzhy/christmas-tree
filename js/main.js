@@ -5,12 +5,12 @@
  * - 3D 照片直接点击/轻触放大浏览
  */
 import * as THREE from 'three';
-import { CONFIG, STATE, applyQuality } from './config.js';
-import { loadGiftConfig } from './gift.js';
+import { CONFIG, STATE, applyPalette, applyQuality } from './config.js';
+import { loadGiftConfig, applyBrandingToDOM } from './gift.js';
 import { initScene, camera, composer, controls, mainGroup, clock, renderer, updateBackdrop } from './scene.js';
 import { createTree, createDust, updateStar, updateTreeBody } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
-import { initPhotos, loadInitialPhotos, photoMeshGroup } from './photos.js';
+import { initPhotos, loadInitialPhotos, photoMeshGroup, replacePhotosFromUrls } from './photos.js';
 import { updateParticles, particleSystem } from './particle.js';
 import { initGestures } from './gestures.js';
 import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
@@ -21,8 +21,10 @@ const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转�
 const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
 const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
 
-// ?preview=1：后台预览 / 海报模式，不开摄像头、不显示控件
-const IS_PREVIEW = new URLSearchParams(location.search).has('preview');
+// ?preview=1：后台预览 / 海报模式；?studio=1：客户自助下单实时预览嵌入模式
+const URL_PARAMS = new URLSearchParams(location.search);
+const IS_PREVIEW = URL_PARAMS.has('preview');
+const IS_STUDIO = URL_PARAMS.has('studio');
 
 let lastMode = STATE.mode;
 let heartBurstTimer = 0;
@@ -55,7 +57,18 @@ function pickRandomPhoto() {
 }
 
 async function boot() {
-    if (IS_PREVIEW) document.body.classList.add('preview-mode');
+    if (IS_PREVIEW || IS_STUDIO) document.body.classList.add('preview-mode');
+
+    // 支持下单页通过 URL 参数预选主题色与标题
+    if (IS_STUDIO) {
+        const p = URL_PARAMS.get('palette');
+        if (p) applyPalette(p);
+        const t = URL_PARAMS.get('title');
+        if (t) CONFIG.branding.title = t.slice(0, 40);
+        const e = URL_PARAMS.get('eyebrow');
+        if (e !== null) CONFIG.branding.eyebrow = e.slice(0, 60);
+        applyBrandingToDOM();
+    }
 
     await loadGiftConfig();
 
@@ -75,8 +88,9 @@ async function boot() {
     initPhotos();
     initUI({ onPickNextPhoto: pickNextPhoto });
     setupPhotoTapInteraction();
+    if (IS_STUDIO) setupStudioBridge();
 
-    if (!isDemoMode() && !IS_PREVIEW) {
+    if (!isDemoMode() && !IS_PREVIEW && !IS_STUDIO) {
         document.body.classList.add('intro-playing');
     } else {
         introFinished = true;
@@ -88,13 +102,35 @@ async function boot() {
 
     loadInitialPhotos();
 
-    if (isDemoMode() || IS_PREVIEW) return;
+    if (isDemoMode() || IS_PREVIEW || IS_STUDIO) return;
 
     setStatus('正在加载手势模型…');
     initGestures().then((ok) => {
         if (ok) return;
         console.info('[tree] 手势不可用，可用鼠标/触控旋转缩放，或点击底部按钮切换形态');
     });
+}
+
+/** 接收客户自助下单页 (/order/) 的 postMessage，实现零刷新实时预览。 */
+function setupStudioBridge() {
+    window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin) return;
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object') return;
+
+        if (msg.type === 'studio:branding') {
+            if (typeof msg.title === 'string') CONFIG.branding.title = msg.title.trim() || 'For You';
+            if (typeof msg.eyebrow === 'string') CONFIG.branding.eyebrow = msg.eyebrow.trim();
+            applyBrandingToDOM();
+        } else if (msg.type === 'studio:mode' && typeof msg.mode === 'string') {
+            STATE.mode = msg.mode;
+            STATE.focusTarget = msg.mode === 'FOCUS' ? pickNextPhoto() : null;
+            syncModeDock(STATE.mode);
+        } else if (msg.type === 'studio:photos' && Array.isArray(msg.urls)) {
+            replacePhotosFromUrls(msg.urls);
+        }
+    });
+    window.parent?.postMessage({ type: 'studio:ready' }, location.origin);
 }
 
 /** 允许客户在手机/电脑上直接点击环绕或树上的任意照片放大查看，再点空白处退出。 */

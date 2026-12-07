@@ -162,6 +162,32 @@ export function updatePhotoLayout() {
     });
 }
 
+/** 清空当前场景照片并按新顺序加载（用于自助下单页实时预览）。 */
+export async function replacePhotosFromUrls(urls) {
+    // 清理旧照片网格与粒子记录
+    for (let i = particleSystem.length - 1; i >= 0; i--) {
+        if (particleSystem[i].type === 'PHOTO') {
+            const group = particleSystem[i].mesh;
+            photoMeshGroup.remove(group);
+            group.traverse((child) => {
+                if (child.isMesh && child.material?.map) {
+                    child.material.map.dispose();
+                    child.material.dispose();
+                    child.geometry?.dispose();
+                }
+            });
+            particleSystem.splice(i, 1);
+        }
+    }
+
+    if (Array.isArray(urls) && urls.length) {
+        await Promise.all(urls.slice(0, CONFIG.photos.maxCount).map((u) => loadPhoto(u)));
+    } else {
+        await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
+    }
+    updatePhotoLayout();
+}
+
 export function handleImageUpload(event) {
     const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
     event.target.value = '';

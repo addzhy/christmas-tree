@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>圣诞树核销码发码工作台</title>
+    <style>
+        :root {
+            --bg: #0c0612;
+            --card: rgba(24, 13, 35, 0.88);
+            --border: rgba(255, 198, 217, 0.2);
+            --accent: #ffc6d9;
+            --accent-strong: #ff9ebb;
+            --ink: #fff4f8;
+            --dim: rgba(255, 224, 236, 0.65);
+            --done-bg: rgba(92, 214, 152, 0.14);
+            --done-ink: #7ae8b2;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at 20% 10%, #241030 0%, var(--bg) 60%);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+            padding: 28px 20px 60px;
+        }
+        .wrap {
+            max-width: 920px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+        header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+        .sub { font-size: 12.5px; color: var(--dim); }
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px;
+            display: grid;
+            grid-template-columns: 1.3fr 110px 110px auto;
+            gap: 12px;
+            align-items: end;
+        }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        .field label { font-size: 12px; color: var(--dim); }
+        .field input, .field select {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 198, 217, 0.26);
+            background: rgba(8, 4, 14, 0.85);
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+        .field input:focus, .field select:focus { border-color: var(--accent); }
+        .btn-primary {
+            padding: 10px 22px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+            color: #160819;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            height: 39px;
+        }
+        .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+        .filter-btn {
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--dim);
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .filter-btn.active {
+            background: rgba(255, 198, 217, 0.2);
+            border-color: var(--accent);
+            color: #fff;
+            font-weight: 600;
+        }
+        .btn-clear {
+            border: 1px solid rgba(255, 198, 217, 0.22);
+            background: transparent;
+            color: var(--dim);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .btn-clear:hover { color: #fff; border-color: var(--accent); }
+        .list { display: flex; flex-direction: column; gap: 10px; }
+        .empty {
+            text-align: center;
+            padding: 44px 20px;
+            color: var(--dim);
+            background: var(--card);
+            border: 1px dashed var(--border);
+            border-radius: 16px;
+            font-size: 13px;
+        }
+        .row {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 13px 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            transition: opacity 0.2s ease, border-color 0.2s ease;
+        }
+        .row.used {
+            opacity: 0.6;
+            border-color: rgba(122, 232, 178, 0.28);
+            background: rgba(17, 13, 24, 0.72);
+        }
+        .code-info { flex: 1; min-width: 0; }
+        .code-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .code-str {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: #fff;
+        }
+        .row.used .code-str { text-decoration: line-through; color: var(--dim); }
+        .badge {
+            font-size: 11px;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: rgba(255, 198, 217, 0.14);
+            color: var(--accent);
+        }
+        .badge.done {
+            background: var(--done-bg);
+            color: var(--done-ink);
+            font-weight: 600;
+        }
+        .url-text {
+            margin-top: 4px;
+            font-size: 11.5px;
+            color: var(--dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .actions { display: flex; gap: 8px; flex-shrink: 0; }
+        .btn-copy {
+            border: 1px solid rgba(255, 198, 217, 0.34);
+            background: rgba(255, 198, 217, 0.14);
+            color: #fff;
+            padding: 7px 13px;
+            border-radius: 999px;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn-copy:hover {
+            background: var(--accent-strong);
+            color: #160819;
+            border-color: var(--accent-strong);
+        }
+        .btn-copy.secondary {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.16);
+            color: var(--ink);
+        }
+        .btn-copy.secondary:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+        .btn-undo {
+            border: none;
+            background: transparent;
+            color: var(--dim);
+            font-size: 11.5px;
+            cursor: pointer;
+            padding: 6px 8px;
+        }
+        .btn-undo:hover { color: #fff; }
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 10, 30, 0.96);
+            border: 1px solid var(--accent);
+            color: #fff;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+            z-index: 99;
+        }
+        @media (max-width: 720px) {
+            .panel { grid-template-columns: 1fr 1fr; }
+            .panel .field:first-child, .btn-primary { grid-column: 1 / -1; }
+            .row { flex-direction: column; align-items: stretch; }
+            .actions { justify-content: flex-end; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header>
+            <h1>🎄 核销码发码工作台</h1>
+            <span class="sub">点击「复制客户链接」或「复制码」后自动标记为已核销并沉底，本机持久保存</span>
+        </header>
+
+        <section class="panel">
+            <div class="field">
+                <label for="pass-input">管理密码（FC 的 ADMIN_PASS，本机自动记住）</label>
+                <input id="pass-input" type="password" placeholder="输入你在 FC 设置的 ADMIN_PASS">
+            </div>
+            <div class="field">
+                <label for="count-input">生成数量</label>
+                <select id="count-input">
+                    <option value="5">5 个</option>
+                    <option value="10" selected>10 个</option>
+                    <option value="20">20 个</option>
+                    <option value="50">50 个</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="uses-input">每码限次</label>
+                <select id="uses-input">
+                    <option value="1" selected>1 次</option>
+                    <option value="2">2 次</option>
+                    <option value="3">3 次</option>
+                </select>
+            </div>
+            <button class="btn-primary" id="gen-btn" type="button">批量生成核销码</button>
+        </section>
+
+        <div class="toolbar">
+            <div class="stats" id="filter-bar">
+                <button class="filter-btn active" data-filter="all" type="button">全部 (<span id="stat-all">0</span>)</button>
+                <button class="filter-btn" data-filter="unused" type="button">未核销 (<span id="stat-unused">0</span>)</button>
+                <button class="filter-btn" data-filter="used" type="button">已核销 (<span id="stat-used">0</span>)</button>
+            </div>
+            <button class="btn-clear" id="clear-used-btn" type="button">清理已核销记录</button>
+        </div>
+
+        <div class="list" id="code-list"></div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <script type="module">
+        import { ORDER_CONFIG } from '../order/settings.js';
+
+        const API_URL = `${ORDER_CONFIG.apiBase.replace(/\/+$/, '')}/api/admin/codes`;
+        const STORE_KEY = 'xmas-tree:admin-codes:v1';
+        const PASS_KEY = 'xmas-tree:admin-pass:v1';
+
+        const passInput = document.getElementById('pass-input');
+        const countInput = document.getElementById('count-input');
+        const usesInput = document.getElementById('uses-input');
+        const genBtn = document.getElementById('gen-btn');
+        const listEl = document.getElementById('code-list');
+        const toastEl = document.getElementById('toast');
+
+        let filter = 'all';
+        let items = loadItems();
+
+        passInput.value = localStorage.getItem(PASS_KEY) || '';
+        passInput.addEventListener('change', () => {
+            localStorage.setItem(PASS_KEY, passInput.value.trim());
+        });
+
+        function loadItems() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+                return Array.isArray(raw) ? raw : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function saveItems() {
+            localStorage.setItem(STORE_KEY, JSON.stringify(items));
+        }
+
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.hidden = false;
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => { toastEl.hidden = true; }, 2200);
+        }
+
+        async function copyText(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+        }
+
+        function render() {
+            const unusedCount = items.filter((i) => !i.used).length;
+            const usedCount = items.length - unusedCount;
+            document.getElementById('stat-all').textContent = items.length;
+            document.getElementById('stat-unused').textContent = unusedCount;
+            document.getElementById('stat-used').textContent = usedCount;
+
+            const visible = items.filter((i) => {
+                if (filter === 'unused') return !i.used;
+                if (filter === 'used') return i.used;
+                return true;
+            });
+
+            visible.sort((a, b) => Number(a.used) - Number(b.used));
+
+            listEl.innerHTML = '';
+            if (!visible.length) {
+                listEl.innerHTML = '<div class="empty">还没有核销码，输入管理密码后点右上角「批量生成核销码」即可</div>';
+                return;
+            }
+
+            visible.forEach((item) => {
+                const row = document.createElement('div');
+                row.className = `row ${item.used ? 'used' : ''}`;
+                row.innerHTML = `
+                    <div class="code-info">
+                        <div class="code-top">
+                            <span class="code-str">${item.code}</span>
+                            <span class="badge ${item.used ? 'done' : ''}">${item.used ? '✓ 已核销' : `未发出 · 限${item.maxUses || 1}次`}</span>
+                        </div>
+                        <div class="url-text">${item.orderUrl}</div>
+                    </div>
+                    <div class="actions">
+                        <button class="btn-copy" data-act="url" type="button">${item.used ? '再次复制链接' : '复制客户链接'}</button>
+                        <button class="btn-copy secondary" data-act="code" type="button">复制码</button>
+                        ${item.used ? '<button class="btn-undo" data-act="undo" type="button">撤回</button>' : ''}
+                    </div>
+                `;
+
+                row.querySelector('[data-act="url"]').onclick = async () => {
+                    await copyText(item.orderUrl);
+                    item.used = true;
+                    item.usedAt = Date.now();
+                    saveItems();
+                    render();
+                    showToast(`已复制链接并标记 ${item.code} 为「已核销」`);
+                };
+
+                row.querySelector('[data-act="code"]').onclick = async () => {
+                    await copyText(item.code);
+                    item.used = true;
+                    item.usedAt = Date.now();
+                    saveItems();
+                    render();
+                    showToast(`已复制兑换码并标记 ${item.code} 为「已核销」`);
+                };
+
+                const undoBtn = row.querySelector('[data-act="undo"]');
+                if (undoBtn) {
+                    undoBtn.onclick = () => {
+                        item.used = false;
+                        saveItems();
+                        render();
+                        showToast(`已将 ${item.code} 恢复为未发出`);
+                    };
+                }
+
+                listEl.appendChild(row);
+            });
+        }
+
+        genBtn.addEventListener('click', async () => {
+            const pass = passInput.value.trim();
+            if (!pass) {
+                showToast('请先输入管理密码');
+                passInput.focus();
+                return;
+            }
+            localStorage.setItem(PASS_KEY, pass);
+
+            const count = Number(countInput.value || 10);
+            const maxUses = Number(usesInput.value || 1);
+            genBtn.disabled = true;
+            genBtn.textContent = '正在生成…';
+
+            try {
+                const res = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'text/plain;charset=UTF-8',
+                        'X-Admin-Pass': pass,
+                    },
+                    body: JSON.stringify({ count, maxUses }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || `生成失败 (${res.status})`);
+
+                const now = Date.now();
+                const fresh = (data.codes || []).map((c) => ({
+                    code: c.code,
+                    orderUrl: c.orderUrl,
+                    maxUses,
+                    used: false,
+                    createdAt: now,
+                }));
+                items = [...fresh, ...items];
+                saveItems();
+                render();
+                showToast(`成功生成 ${fresh.length} 个核销码`);
+            } catch (err) {
+                showToast(err.message || '生成失败，请检查密码和网络');
+            } finally {
+                genBtn.disabled = false;
+                genBtn.textContent = '批量生成核销码';
+            }
+        });
+
+        document.querySelectorAll('#filter-bar .filter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#filter-bar .filter-btn').forEach((b) => b.classList.remove('active'));
+                btn.classList.add('active');
+                filter = btn.dataset.filter;
+                render();
+            });
+        });
+
+        document.getElementById('clear-used-btn').addEventListener('click', () => {
+            const before = items.length;
+            items = items.filter((i) => !i.used);
+            if (items.length === before) {
+                showToast('没有已核销的记录可清理');
+                return;
+            }
+            saveItems();
+            render();
+            showToast(`已清理 ${before - items.length} 条已核销记录`);
+        });
+
+        render();
+    </script>
+</body>
+</html>

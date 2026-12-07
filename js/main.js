@@ -1,7 +1,7 @@
 /**
  * 入口：先加载定制配置（若有 ?id=），再按手机/电脑端与画质分档搭好场景跑起渲染循环，最后后台加载手势模型。
  * 包含：
- * - 比耶/切到爱心时：先聚成爱心并快速完整旋转一整圈（easeInOutCubic）→ 精准正对客户定格 → 再平滑恢复温柔慢转
+ * - 比耶/切到爱心时：子弹时间无缝运镜——粒子聚集的同时即高速旋转一整圈，成型瞬间丝滑降速正对客户，无缝衔接温柔慢转
  * - 3D 照片直接点击/轻触放大浏览
  */
 import * as THREE from 'three';
@@ -17,10 +17,9 @@ import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 
 const INTRO_DURATION = 3.2;
-const HEART_BURST_DURATION = 0.42;   // 先短暂打散
-const HEART_ALIGN_DURATION = 0.68;   // 聚成爱心并快速对齐正面
-const HEART_SPIN_DURATION = 1.38;    // 爱心成型后清晰完整地快速旋转一整圈（360°）
-const HEART_SETTLE_DURATION = 0.55;  // 转完一圈正对客户短暂定格，再恢复温柔慢转
+const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转中边聚拢边成型
+const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
+const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
 
 // ?preview=1：后台预览 / 海报模式，不开摄像头、不显示控件
 const IS_PREVIEW = new URLSearchParams(location.search).has('preview');
@@ -28,10 +27,10 @@ const IS_PREVIEW = new URLSearchParams(location.search).has('preview');
 let lastMode = STATE.mode;
 let heartBurstTimer = 0;
 let heartModeElapsed = 0;
-let heartPhase = 'idle'; // 'align' | 'spin' | 'slow' | 'idle'
+let heartBulletActive = false;
 let heartStartY = 0;
 let heartStartX = 0;
-let heartFrontY = 0;
+let heartTotalDelta = 0;
 
 let introElapsed = 0;
 let introFinished = false;
@@ -39,10 +38,6 @@ let focusIndex = 0;
 
 function easeOutCubic(t) {
     return 1 - Math.pow(1 - t, 3);
-}
-
-function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 /** 顺序抽取下一张照片，方便客户点击「看照片」逐张欣赏。 */
@@ -152,20 +147,28 @@ function setupPhotoTapInteraction() {
     });
 }
 
-/** 启动爱心入场：先就近对齐客户正面，待爱心成型后再清晰快速地旋转一整圈（2π）回到正面。 */
-function startHeartEntranceSpin() {
+/**
+ * 启动子弹时间爱心入场：
+ * 从切换瞬间起即带着高初速旋转，粒子在旋转过程中聚拢成爱心，
+ * 转完一整圈时角速度 C¹ 连续平滑降到 HEART_SLOW_SPEED，且恰好正对客户。
+ */
+function startHeartBulletSpin() {
+    const TWO_PI = Math.PI * 2;
     heartModeElapsed = 0;
-    heartPhase = 'align';
+    heartBulletActive = true;
     heartStartY = STATE.rotation.y;
     heartStartX = STATE.rotation.x;
 
     // 爱心本地正面朝向 +Z，计算当前相机方位角 frontY
     const camFrontY = Math.atan2(camera.position.x, camera.position.z);
-    const shortestDelta = Math.atan2(
+    const signedDelta = Math.atan2(
         Math.sin(camFrontY - heartStartY),
         Math.cos(camFrontY - heartStartY)
     );
-    heartFrontY = heartStartY + shortestDelta;
+    // 保证至少完整旋转约一整圈，结束瞬间 100% 精准正对客户
+    let total = TWO_PI + signedDelta;
+    if (total < TWO_PI * 0.9) total += TWO_PI;
+    heartTotalDelta = total;
 }
 
 function animate() {
@@ -198,11 +201,11 @@ function animate() {
 
     if (STATE.mode !== lastMode) {
         if (STATE.mode === 'HEART') {
-            heartBurstTimer = lastMode === 'SCATTER' ? 0.08 : HEART_BURST_DURATION;
-            startHeartEntranceSpin();
+            heartBurstTimer = lastMode === 'SCATTER' ? 0.0 : HEART_BURST_DURATION;
+            startHeartBulletSpin();
         } else {
             heartBurstTimer = 0;
-            heartPhase = 'idle';
+            heartBulletActive = false;
         }
         lastMode = STATE.mode;
         syncModeDock(STATE.mode);
@@ -236,38 +239,25 @@ function updateRotation(dt, introProgress) {
         heartModeElapsed += dt;
 
         if (STATE.userControllingCamera) {
-            heartPhase = 'slow';
-        } else if (heartPhase === 'align') {
-            // 阶段 1：粒子聚成爱心的同时先回正到正对客户
-            const raw = Math.min(1, heartModeElapsed / HEART_ALIGN_DURATION);
-            const eased = easeOutCubic(raw);
-            STATE.rotation.y = THREE.MathUtils.lerp(heartStartY, heartFrontY, eased);
-            STATE.rotation.x = THREE.MathUtils.lerp(heartStartX, 0, eased);
-            if (raw >= 1) {
-                STATE.rotation.y = heartFrontY;
+            heartBulletActive = false;
+        } else if (heartBulletActive) {
+            const u = Math.min(1, heartModeElapsed / HEART_BULLET_DURATION);
+            // C¹ 连续子弹时间缓动：初速高、聚拢时有强烈旋转感，结尾丝滑无缝衔接 HEART_SLOW_SPEED
+            const slowDrift = HEART_SLOW_SPEED * (u * HEART_BULLET_DURATION);
+            const extraSpin = heartTotalDelta - HEART_SLOW_SPEED * HEART_BULLET_DURATION;
+            const bulletEase = 1 - Math.pow(1 - u, 2.6);
+
+            STATE.rotation.y = heartStartY + slowDrift + extraSpin * bulletEase;
+            STATE.rotation.x = THREE.MathUtils.lerp(heartStartX, 0, easeOutCubic(u));
+
+            if (u >= 1) {
+                STATE.rotation.y = heartStartY + heartTotalDelta;
                 STATE.rotation.x = 0;
-                heartPhase = 'spin';
-            }
-        } else if (heartPhase === 'spin') {
-            // 阶段 2：爱心已经成型，清晰快速地完整旋转一整圈（2π）再精准停回正对客户
-            const spinElapsed = heartModeElapsed - HEART_ALIGN_DURATION;
-            const raw = Math.min(1, spinElapsed / HEART_SPIN_DURATION);
-            const eased = easeInOutCubic(raw);
-            STATE.rotation.y = heartFrontY + Math.PI * 2 * eased;
-            STATE.rotation.x = 0;
-            if (raw >= 1) {
-                STATE.rotation.y = heartFrontY + Math.PI * 2;
-                heartPhase = 'slow';
+                heartBulletActive = false;
             }
         } else {
-            // 阶段 3：正对客户短暂定格后，平滑恢复之前的温柔慢转（0.16 rad/s）
-            const afterSpin = heartModeElapsed - (HEART_ALIGN_DURATION + HEART_SPIN_DURATION);
-            const settleRamp = THREE.MathUtils.smoothstep(
-                afterSpin,
-                HEART_SETTLE_DURATION,
-                HEART_SETTLE_DURATION + 0.9
-            );
-            STATE.rotation.y += 0.16 * settleRamp * dt;
+            // 无缝衔接温柔慢放，无任何顿挫
+            STATE.rotation.y += HEART_SLOW_SPEED * dt;
             STATE.rotation.x += (0 - STATE.rotation.x) * 2.5 * dt;
         }
     } else if (!STATE.userControllingCamera) {

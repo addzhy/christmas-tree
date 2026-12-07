@@ -565,11 +565,11 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         mode === 'SCATTER' || mode === 'FOCUS' || (mode === 'HEART' && heartBursting) ? 1 : 0;
     const targetHeart = mode === 'HEART' && !heartBursting ? 1 : 0;
 
-    const scatterRate = mode === 'HEART' && heartBursting ? 5.2 : 3.2;
+    const scatterRate = mode === 'HEART' && heartBursting ? 6.0 : 3.6;
     scatterProgress = THREE.MathUtils.lerp(scatterProgress, targetScatter, damp(scatterRate, dt));
     if (Math.abs(scatterProgress - targetScatter) < 0.003) scatterProgress = targetScatter;
 
-    heartProgress = THREE.MathUtils.lerp(heartProgress, targetHeart, damp(3.2, dt));
+    heartProgress = THREE.MathUtils.lerp(heartProgress, targetHeart, damp(4.2, dt));
     if (Math.abs(heartProgress - targetHeart) < 0.003) heartProgress = targetHeart;
 
     const t = clock.elapsedTime;

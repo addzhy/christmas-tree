@@ -105,14 +105,18 @@
 
             <!-- 底部吸底解锁操作栏 -->
             <footer class="panel-footer">
+                <div class="code-field" id="code-field">
+                    <label for="input-code">专属兑换码（限次使用）</label>
+                    <input id="input-code" type="text" maxlength="24" placeholder="输入店主发给你的兑换码（如 XMAS-XXXX-XXXX）" autocomplete="off">
+                </div>
                 <div class="price-row" id="price-row" hidden>
                     <span class="price-label">专属定制解锁</span>
                     <strong class="price-value" id="price-value"></strong>
                 </div>
                 <button class="unlock-btn" id="unlock-btn" type="button">
-                    <span id="unlock-btn-text">解锁永久专属链接</span>
+                    <span id="unlock-btn-text">生成我的专属圣诞树链接</span>
                 </button>
-                <p class="footer-tip" id="footer-tip">先上传至少 1 张照片，满意后再解锁</p>
+                <p class="footer-tip" id="footer-tip">先上传至少 1 张照片，满意后再生成</p>
             </footer>
         </aside>
     </div>

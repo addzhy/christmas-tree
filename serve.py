@@ -41,6 +41,23 @@ import base64
 import json
 import secrets
 
+CODES_FILE = os.path.join(ROOT, "codes.json")
+_codes_lock = threading.Lock()
+
+
+def _load_codes():
+    if not os.path.exists(CODES_FILE):
+        return {}
+    with open(CODES_FILE, "r", encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def _save_codes(data):
+    with open(CODES_FILE, "w", encoding="utf-8") as fp:
+        json.dump(data, fp, ensure_ascii=False, indent=2)
+        fp.write("\n")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT, **kwargs)
@@ -49,6 +66,14 @@ class Handler(SimpleHTTPRequestHandler):
         # 本地开发：改完代码刷新就能看到，不会被浏览器缓存坑。
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
+
+    def _send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         if self.path != "/api/local-gift":
@@ -61,39 +86,48 @@ class Handler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             cfg = payload.get("config")
             files = payload.get("files") or []
+            raw_code = str(payload.get("code") or "").strip().upper()
             if not isinstance(cfg, dict) or not files or len(files) > 12:
                 raise ValueError("缺少加密照片数据")
 
-            gift_id = "g-" + secrets.token_hex(4)
-            gift_dir = os.path.join(ROOT, "gifts", gift_id)
-            photos_dir = os.path.join(gift_dir, "photos")
-            os.makedirs(photos_dir, exist_ok=True)
+            # 卡密校验与使用次数扣减（加锁防并发刷单）
+            with _codes_lock:
+                codes = _load_codes()
+                if not raw_code or raw_code not in codes:
+                    self._send_json(403, {"error": "兑换码无效或未填写，请联系店主获取专属兑换码"})
+                    return
+                entry = codes[raw_code]
+                max_uses = int(entry.get("maxUses", 1))
+                used = int(entry.get("used", 0))
+                if used >= max_uses:
+                    self._send_json(403, {"error": f"该兑换码已用完（限用 {max_uses} 次），如需再制作请联系店主"})
+                    return
 
-            for item in files:
-                name = str(item.get("name", ""))
-                if not (len(name) == 6 and name[:2].isdigit() and name.endswith(".enc")):
-                    raise ValueError("非法密文文件名")
-                raw = base64.b64decode(item["base64"])
-                with open(os.path.join(photos_dir, name), "wb") as fp:
-                    fp.write(raw)
+                gift_id = "g-" + secrets.token_hex(4)
+                gift_dir = os.path.join(ROOT, "gifts", gift_id)
+                photos_dir = os.path.join(gift_dir, "photos")
+                os.makedirs(photos_dir, exist_ok=True)
 
-            with open(os.path.join(gift_dir, "config.json"), "w", encoding="utf-8") as fp:
-                json.dump(cfg, fp, ensure_ascii=False, indent=2)
-                fp.write("\n")
+                for item in files:
+                    name = str(item.get("name", ""))
+                    if not (len(name) == 6 and name[:2].isdigit() and name.endswith(".enc")):
+                        raise ValueError("非法密文文件名")
+                    raw = base64.b64decode(item["base64"])
+                    with open(os.path.join(photos_dir, name), "wb") as fp:
+                        fp.write(raw)
 
-            body = json.dumps({"ok": True, "giftId": gift_id}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+                with open(os.path.join(gift_dir, "config.json"), "w", encoding="utf-8") as fp:
+                    json.dump(cfg, fp, ensure_ascii=False, indent=2)
+                    fp.write("\n")
+
+                entry["used"] = used + 1
+                entry.setdefault("giftIds", []).append(gift_id)
+                _save_codes(codes)
+                remaining = max(0, max_uses - entry["used"])
+
+            self._send_json(200, {"ok": True, "giftId": gift_id, "remainingUses": remaining})
         except Exception as exc:
-            body = json.dumps({"error": str(exc)}).encode("utf-8")
-            self.send_response(400)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_json(400, {"error": str(exc)})
 
     def log_message(self, fmt, *args):
         # 只打印出错的请求，正常加载不刷屏。

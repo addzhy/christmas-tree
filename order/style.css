@@ -411,12 +411,46 @@ body {
 /* ============ 底部吸底解锁栏 ============ */
 .panel-footer {
     flex-shrink: 0;
-    padding: 14px 20px max(16px, env(safe-area-inset-bottom));
+    padding: 12px 20px max(16px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--card-border);
     background: rgba(11, 5, 18, 0.96);
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+.code-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.code-field[hidden] {
+    display: none;
+}
+
+.code-field label {
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.4px;
+}
+
+.code-field input {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(var(--accent-rgb), 0.3);
+    background: rgba(8, 4, 14, 0.82);
+    color: #fff;
+    font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    outline: none;
+}
+
+.code-field input:focus {
+    border-color: var(--accent);
 }
 
 .price-row {

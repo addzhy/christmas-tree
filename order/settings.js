@@ -1,11 +1,11 @@
 /**
  * 客户自助定制页配置：
- * - freeMode: true 时关闭收费弹窗，直接完成本地加密并生成可体验的专属链接（方便自己当客户完整跑一遍）
- * - price: 恢复收费时填入数字（如 9.9）
- * - apiBase: 接好自动收款回调后端后填入接口地址
+ * - requireCode: true 时开启「专属兑换码使用限制」（收款后把带 ?code=xxx 的链接发给客户，用完即失效）
+ * - freeMode: true 时跳过在线支付弹窗，直接核销兑换码生成专属链接
  */
 export const ORDER_CONFIG = {
     freeMode: true,
+    requireCode: true,
     price: 9.9,
     currency: '¥',
     brandName: 'Nocturne Starlight · 专属定制',

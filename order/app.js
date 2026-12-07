@@ -319,10 +319,35 @@ function renderChannelTabs() {
 
 async function createOrderAndShowQr() {
     stopPolling();
-    els.payQrBox.innerHTML = '<div class="qr-loading">正在创建安全订单…</div>';
-    els.payStatusText.textContent = '请稍候，正在拉起收款二维码…';
     els.mockPayBtn.hidden = true;
     els.directPayLink.hidden = true;
+
+    if (typeof ORDER_CONFIG.price === 'number' && ORDER_CONFIG.price > 0) {
+        els.payAmountLine.hidden = false;
+        els.payAmountLine.textContent = `${ORDER_CONFIG.currency || '¥'}${ORDER_CONFIG.price.toFixed(2).replace(/\.00$/, '')}`;
+    } else {
+        els.payAmountLine.hidden = true;
+    }
+
+    // 静态收款码模式：未配置自动回调后端 apiBase 时，直接展示你放进 order/ 的收款码图片
+    if (!ORDER_CONFIG.apiBase) {
+        const ch = ORDER_CONFIG.payChannels.find((c) => c.id === state.channel) || ORDER_CONFIG.payChannels[0];
+        const qrPath = ch?.qrImage || './qr-1.png';
+        els.payQrBox.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = qrPath;
+        img.alt = ch?.label || '收款码';
+        img.style.objectFit = 'contain';
+        img.onerror = () => {
+            els.payQrBox.innerHTML = `<div class="qr-loading">请先将收款码图片放到<br><code>order/${qrPath.replace(/^\.\//, '')}</code></div>`;
+        };
+        els.payQrBox.appendChild(img);
+        els.payStatusText.textContent = ORDER_CONFIG.staticPayTip || '扫码付款后联系店主即可领取永久专属链接';
+        return;
+    }
+
+    els.payQrBox.innerHTML = '<div class="qr-loading">正在创建安全订单…</div>';
+    els.payStatusText.textContent = '请稍候，正在拉起收款二维码…';
 
     try {
         const res = await fetch(`${ORDER_CONFIG.apiBase}/api/orders`, {
@@ -344,14 +369,12 @@ async function createOrderAndShowQr() {
         if (typeof data.amount === 'number' && data.amount > 0) {
             els.payAmountLine.hidden = false;
             els.payAmountLine.textContent = `${ORDER_CONFIG.currency || '¥'}${data.amount.toFixed(2).replace(/\.00$/, '')}`;
-        } else {
-            els.payAmountLine.hidden = true;
         }
 
-        const channelLabel = state.channel === 'alipay' ? '支付宝' : '微信';
+        const ch = ORDER_CONFIG.payChannels.find((c) => c.id === state.channel);
         els.payStatusText.textContent = data.mode === 'mock'
             ? '当前为本地模拟收款模式，可点击下方按钮体验完整加密出链流程'
-            : `请使用${channelLabel}扫码完成支付，支付成功后自动加密生成永久链接`;
+            : `请使用${ch?.label || '手机'}扫码完成支付，支付成功后自动加密生成永久链接`;
 
         if (data.mode === 'mock') {
             els.mockPayBtn.hidden = false;
@@ -363,7 +386,7 @@ async function createOrderAndShowQr() {
         state.pollTimer = setInterval(pollOrderStatus, 2200);
     } catch (err) {
         els.payQrBox.innerHTML = '<div class="qr-loading">支付服务未启动</div>';
-        els.payStatusText.textContent = `无法连接收款服务（${err.message}）。请确认 checkout-api 已启动或已配置线上接口地址。`;
+        els.payStatusText.textContent = `无法连接收款服务（${err.message}）。请确认后端已启动或改用静态收款码。`;
     }
 }
 

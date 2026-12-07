@@ -5,7 +5,7 @@
  * - payChannels[].qrImage: 把你的收款码图片放进 order/ 目录并填相对路径（如 './qr-1.png'）
  */
 export const ORDER_CONFIG = {
-    price: null,
+    price: 9.9,
     currency: '¥',
     brandName: 'Nocturne Starlight · 专属定制',
     apiBase: '',
@@ -13,7 +13,7 @@ export const ORDER_CONFIG = {
     maxPhotos: 12,
     staticPayTip: '请长按或扫码完成付款，付款后将截图发给店主即可领取永久专属链接',
     payChannels: [
-        { id: 'channel_a', label: '微信收款码', qrImage: './qr-1.png' },
-        { id: 'channel_b', label: '支付宝收款码', qrImage: './qr-2.png' },
+        { id: 'channel_a', label: '微信收款码', qrImage: './qr-1.jpg' },
+        { id: 'channel_b', label: '支付宝收款码', qrImage: './qr-2.jpg' },
     ],
 };

@@ -417,6 +417,14 @@ export function updateBackdrop() {
     if (floorGlowMaterial) floorGlowMaterial.uniforms.uTime.value = t;
 }
 
+/** 按当前形态动态平滑调节泛光强度：看照片与爱心环绕时自动压低泛光，避免照片高光过曝。 */
+export function updateBloomForMode(dt, mode) {
+    if (!bloomPass) return;
+    const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.28 : 0.42;
+    const k = 1 - Math.exp(-5.0 * dt);
+    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, target, k);
+}
+
 function setupControls(framing) {
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -448,9 +456,9 @@ function setupPostProcessing(dpr) {
 
     bloomPass = new UnrealBloomPass(
         new THREE.Vector2(w, h),
-        0.44, // strength
-        0.55, // radius
-        0.70  // threshold
+        0.42, // strength
+        0.52, // radius
+        0.78  // threshold：提高泛光阈值，只让星光发光而照片不发白过曝
     );
 
     composer = new EffectComposer(renderer, renderTarget);

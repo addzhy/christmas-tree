@@ -282,18 +282,41 @@ async function encryptAllPhotosClientSide() {
 
 function renderQrCode(container, text) {
     container.innerHTML = '';
-    if (typeof window.QRCode === 'function') {
-        new window.QRCode(container, {
-            text,
-            width: 172,
-            height: 172,
-            colorDark: '#12081a',
-            colorLight: '#ffffff',
-            correctLevel: window.QRCode.CorrectLevel?.M ?? 0,
-        });
-    } else {
+    if (typeof window.qrcode !== 'function') {
         container.textContent = text;
+        return;
     }
+
+    const qr = window.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+
+    const count = qr.getModuleCount();
+    const quiet = 2; // 二维码留白边框，微信/iPhone 扫码更稳
+    const size = 360;
+    const cell = size / (count + quiet * 2);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.fillStyle = '#12081a';
+    for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+            if (!qr.isDark(r, c)) continue;
+            const x = Math.floor((c + quiet) * cell);
+            const y = Math.floor((r + quiet) * cell);
+            const w = Math.ceil((c + quiet + 1) * cell) - x;
+            const h = Math.ceil((r + quiet + 1) * cell) - y;
+            ctx.fillRect(x, y, w, h);
+        }
+    }
+
+    container.appendChild(canvas);
 }
 
 /* ---------- 支付与自动出链流程 ---------- */

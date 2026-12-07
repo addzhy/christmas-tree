@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CONFIG, STATE, applyPalette, applyQuality } from './config.js';
 import { loadGiftConfig, applyBrandingToDOM } from './gift.js';
-import { initScene, camera, composer, controls, mainGroup, clock, renderer, updateBackdrop } from './scene.js';
+import { initScene, camera, composer, controls, mainGroup, clock, renderer, updateBackdrop, updateBloomForMode } from './scene.js';
 import { createTree, createDust, updateStar, updateTreeBody } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, photoMeshGroup, replacePhotosFromUrls } from './photos.js';
@@ -256,6 +256,7 @@ function animate() {
     mainGroup.updateMatrixWorld(true);
 
     updateBackdrop();
+    updateBloomForMode(dt, STATE.mode);
     updateParticles(dt, STATE.mode, STATE.focusTarget, heartBursting, introProgress);
     updateTreeBody(dt, STATE.mode, heartBursting, introProgress);
     updateSnow();

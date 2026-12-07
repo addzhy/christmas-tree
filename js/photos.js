@@ -16,17 +16,17 @@ const textureLoader = new THREE.TextureLoader();
 const FRAME_GEO = new THREE.BoxGeometry(1.42, 1.42, 0.055);
 const FRAME_MAT = new THREE.MeshStandardMaterial({
     color: CONFIG.colors.roseGold,
-    metalness: 0.88,
-    roughness: 0.2,
-    emissive: 0x32101c,
-    emissiveIntensity: 0.2,
+    metalness: 0.78,
+    roughness: 0.30,
+    emissive: 0x260c15,
+    emissiveIntensity: 0.10,
 });
 
 const MAT_GEO = new THREE.BoxGeometry(1.28, 1.28, 0.02);
 const MAT_BOARD = new THREE.MeshStandardMaterial({
-    color: CONFIG.colors.pearlBlush,
-    metalness: 0.05,
-    roughness: 0.7,
+    color: 0xd0bec7,
+    metalness: 0.04,
+    roughness: 0.88,
 });
 
 let layoutQueued = false;
@@ -111,7 +111,12 @@ export function addPhotoToScene(texture) {
 
     const photo = new THREE.Mesh(
         new THREE.PlaneGeometry(width, height),
-        new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
+        // 适度压低纯白峰值并关闭过曝泛光干扰，保留照片原本的细腻肤色与清晰细节
+        new THREE.MeshBasicMaterial({
+            map: texture,
+            color: 0xbababa,
+            side: THREE.DoubleSide,
+        })
     );
     photo.position.z = 0.042;
 

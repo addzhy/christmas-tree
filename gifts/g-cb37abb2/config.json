@@ -1,0 +1,16 @@
+{
+  "v": 2,
+  "enc": "aes-256-gcm",
+  "title": "Merry Christmas",
+  "eyebrow": "Nocturne Starlight Edition",
+  "palette": "pink",
+  "photos": [
+    "01.enc",
+    "02.enc",
+    "03.enc",
+    "04.enc",
+    "05.enc",
+    "06.enc"
+  ],
+  "generatedAt": "2026-12-07T09:24:48.258Z"
+}

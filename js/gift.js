@@ -63,7 +63,18 @@ async function decryptPhoto(url, key) {
     return URL.createObjectURL(new Blob([plain], { type: 'image/jpeg' }));
 }
 
-async function decryptGiftPhotos(giftId, names, token) {
+function getRemoteGiftsBase() {
+    try {
+        const raw = document.querySelector('script[type="importmap"]')?.textContent || '{}';
+        const mp = JSON.parse(raw).imports?.['@mediapipe/tasks-vision'];
+        if (mp) return `${new URL(mp).origin}/gifts`;
+    } catch {
+        // 忽略解析异常
+    }
+    return '';
+}
+
+async function decryptGiftPhotos(baseUrl, names, token) {
     if (!globalThis.crypto?.subtle) {
         throw new Error('当前环境不支持 WebCrypto，请用 https 或 localhost 打开');
     }
@@ -71,7 +82,7 @@ async function decryptGiftPhotos(giftId, names, token) {
     const urls = await Promise.all(
         names.map(async (name) => {
             try {
-                return await decryptPhoto(`./gifts/${giftId}/photos/${name}`, key);
+                return await decryptPhoto(`${baseUrl}/photos/${name}`, key);
             } catch (err) {
                 console.warn(`[tree] 照片解密失败：${name}`, err);
                 return null;
@@ -82,16 +93,36 @@ async function decryptGiftPhotos(giftId, names, token) {
 }
 
 export async function loadGiftConfig() {
-    const rawId = new URLSearchParams(location.search).get('id');
+    const params = new URLSearchParams(location.search);
+    const rawId = params.get('id');
     if (!rawId) return null;
 
     // 只允许安全字符，防止路径穿越
     const giftId = rawId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!giftId) return null;
 
+    const remoteBase = getRemoteGiftsBase();
+    const preferRemote = params.get('src') === 'oss' && remoteBase;
+    const candidates = preferRemote
+        ? [`${remoteBase}/${giftId}`, `./gifts/${giftId}`]
+        : (remoteBase ? [`./gifts/${giftId}`, `${remoteBase}/${giftId}`] : [`./gifts/${giftId}`]);
+
     try {
-        const res = await fetch(`./gifts/${giftId}/config.json`, { cache: 'no-cache' });
-        if (!res.ok) {
+        let res = null;
+        let baseUrl = '';
+        for (const candidate of candidates) {
+            try {
+                const attempt = await fetch(`${candidate}/config.json`, { cache: 'no-cache' });
+                if (attempt.ok) {
+                    res = attempt;
+                    baseUrl = candidate;
+                    break;
+                }
+            } catch {
+                // 尝试下一个存储源
+            }
+        }
+        if (!res) {
             console.warn(`[tree] 未找到定制礼物配置：${giftId}`);
             return null;
         }
@@ -117,7 +148,7 @@ export async function loadGiftConfig() {
                 console.warn('[tree] 这个链接缺少 #k= 密钥，照片无法解密。请使用带 # 后面的完整链接打开。');
                 showGiftNotice('链接不完整：缺少照片密钥，请向发送人索取完整链接');
             } else {
-                const urls = await decryptGiftPhotos(giftId, names, token);
+                const urls = await decryptGiftPhotos(baseUrl, names, token);
                 CONFIG.preload.giftPhotos = urls.length ? urls : null;
                 if (!urls.length) {
                     console.warn('[tree] 所有照片都没能解密，密钥可能不对');
@@ -128,7 +159,7 @@ export async function loadGiftConfig() {
             }
         } else if (names.length) {
             // 老版本礼物没加密，直接按路径加载（兼容之前发出去的链接）
-            CONFIG.preload.giftPhotos = names.map((name) => `./gifts/${giftId}/photos/${name}`);
+            CONFIG.preload.giftPhotos = names.map((name) => `${baseUrl}/photos/${name}`);
         }
 
         STATE.isGiftMode = true;

@@ -27,6 +27,8 @@ const els = {
     photoCounter: document.getElementById('photo-counter'),
     inputTitle: document.getElementById('input-title'),
     inputEyebrow: document.getElementById('input-eyebrow'),
+    codeField: document.getElementById('code-field'),
+    inputCode: document.getElementById('input-code'),
     palettePicker: document.getElementById('palette-picker'),
     priceRow: document.getElementById('price-row'),
     priceValue: document.getElementById('price-value'),
@@ -62,6 +64,13 @@ function showToast(text, duration = 2200) {
 function initPricingUI() {
     if (ORDER_CONFIG.brandName) {
         els.brandBadge.textContent = ORDER_CONFIG.brandName;
+    }
+    if (els.codeField) {
+        els.codeField.hidden = !ORDER_CONFIG.requireCode;
+    }
+    const urlCode = new URLSearchParams(location.search).get('code');
+    if (urlCode && els.inputCode) {
+        els.inputCode.value = urlCode.trim().toUpperCase();
     }
     if (ORDER_CONFIG.freeMode) {
         els.priceRow.hidden = true;
@@ -467,26 +476,45 @@ function showResultModal(finalUrl) {
     els.resultModal.hidden = false;
 }
 
-/** 免支付体验模式：直接本地加密照片并调用本地出链接口生成可体验的真实专属链接。 */
+/** 核销兑换码并生成真实专属加密链接（每码严格限次，用完即失效）。 */
 async function generateDirectlyInFreeMode() {
+    const code = (els.inputCode?.value || '').trim().toUpperCase();
+    if (ORDER_CONFIG.requireCode && !code) {
+        showToast('请先输入店主发给你的专属兑换码', 2600);
+        els.inputCode?.focus();
+        return;
+    }
+
     const prevText = els.unlockBtnText.textContent;
     els.unlockBtn.disabled = true;
-    els.unlockBtnText.textContent = '正在加密并生成专属链接…';
+    els.unlockBtnText.textContent = '正在核销并加密生成专属链接…';
     try {
         const { keyToken, config, files } = await encryptAllPhotosClientSide();
-        const res = await fetch('/api/local-gift', {
+        const endpoint = ORDER_CONFIG.apiBase
+            ? `${ORDER_CONFIG.apiBase.replace(/\/+$/, '')}/api/local-gift`
+            : '/api/local-gift';
+        const res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ config, files }),
+            body: JSON.stringify({ code, config, files }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || '本地生成失败');
+        if (!res.ok) throw new Error(data.error || '核销生成失败');
 
-        const base = ORDER_CONFIG.siteBase.replace(/\/+$/, '');
-        const finalUrl = `${base}/?id=${data.giftId}#k=${keyToken}`;
+        const base = (data.siteBase || ORDER_CONFIG.siteBase).replace(/\/+$/, '');
+        const srcParam = data.storage === 'oss' ? '&src=oss' : '';
+        const finalUrl = `${base}/?id=${data.giftId}${srcParam}#k=${keyToken}`;
         showResultModal(finalUrl);
+        if (typeof data.remainingUses === 'number') {
+            showToast(
+                data.remainingUses > 0
+                    ? `生成成功！该兑换码还剩 ${data.remainingUses} 次可用`
+                    : '生成成功！该兑换码已核销完毕',
+                3200
+            );
+        }
     } catch (err) {
-        showToast(`生成失败：${err.message}`, 3200);
+        showToast(err.message || '生成失败', 3400);
     } finally {
         els.unlockBtn.disabled = false;
         els.unlockBtnText.textContent = prevText;

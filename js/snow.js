@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { scene, clock, renderer } from './scene.js';
+import { scene, clock, renderer, onSceneResize } from './scene.js';
 
 const vertexShader = /* glsl */ `
     uniform float uTime;
@@ -95,6 +95,10 @@ export function createSnow() {
     snow = new THREE.Points(geometry, material);
     snow.frustumCulled = false;
     scene.add(snow);
+
+    onSceneResize((dpr) => {
+        if (material) material.uniforms.uPixelRatio.value = dpr;
+    });
 }
 
 export function updateSnow() {

@@ -1,16 +1,16 @@
 /**
- * 照片：加载、做成玫瑰粉金双层画框拍立得、沿树身螺旋或挂在爱心轮廓上。
+ * 照片：加载、做成玫瑰粉金双层画框拍立得、沿树身螺旋或在爱心周围形成电影胶片环绕轨道。
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mainGroup } from './scene.js';
 import { Particle, particleSystem } from './particle.js';
 import { createPlaceholderTexture } from './utils.js';
-import { evalHeartContourPoint, treeOuterRadius } from './treeShape.js';
+import { HEART_Y_OFFSET, treeOuterRadius } from './treeShape.js';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-const photoMeshGroup = new THREE.Group();
+export const photoMeshGroup = new THREE.Group();
 const textureLoader = new THREE.TextureLoader();
 
 const FRAME_GEO = new THREE.BoxGeometry(1.42, 1.42, 0.055);
@@ -118,6 +118,7 @@ export function addPhotoToScene(texture) {
     const group = new THREE.Group();
     group.add(frame, matBoard, photo);
     group.scale.setScalar(0.95);
+    group.userData.isPhotoCard = true;
 
     photoMeshGroup.add(group);
     particleSystem.push(new Particle(group, 'PHOTO'));
@@ -144,6 +145,9 @@ export function updatePhotoLayout() {
     const stepY = h / photos.length;
 
     photos.forEach((p, i) => {
+        p.photoIndex = i;
+        p.photoTotal = photos.length;
+
         // 1. 树形螺旋位置
         const y = -h / 2 + stepY * i + stepY / 2;
         const normalizedH = (y + fullH / 2) / fullH;
@@ -151,12 +155,14 @@ export function updatePhotoLayout() {
         const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
         p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
 
-        // 2. 爱心挂载位置：均匀分布于爱心外轮廓并前后错落，不遮挡心形中心
-        const u = ((i + 0.5) / photos.length) * Math.PI * 2;
-        const expand = photos.length > 10 ? (i % 2 === 0 ? 1.08 : 0.72) : 1.06;
-        const zOffset = (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.55);
-        const hp = evalHeartContourPoint(u, expand, zOffset);
-        p.posHeart.set(hp.x, hp.y, hp.z);
+        // 2. 爱心电影胶片环绕初始位置（运行中由 particle.js 实时驱动丝滑公转）
+        const orbitAngle = (i / photos.length) * Math.PI * 2;
+        const radiusX = 14.2;
+        const radiusZ = 12.2;
+        const rx = Math.cos(orbitAngle) * radiusX;
+        const rz = Math.sin(orbitAngle) * radiusZ;
+        const ry = HEART_Y_OFFSET + Math.sin(orbitAngle * 2) * 0.8 + rz * 0.14;
+        p.posHeart.set(rx, ry, rz);
     });
 }
 

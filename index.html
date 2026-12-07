@@ -2,16 +2,16 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Grand Luxury Tree · 手势控制 3D 圣诞树</title>
-    <meta name="description" content="用手势和照片点亮的 3D 粒子圣诞树，基于 Three.js 与 MediaPipe。">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Grand Luxury Tree · 专属 3D 圣诞树</title>
+    <meta name="description" content="用手势与光影点亮的专属 3D 粒子圣诞树与回忆影片。">
     <meta name="theme-color" content="#050d1a">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050d1a'/%3E%3Cpath d='M32 6l3.6 7.6 8.4 1.2-6.1 5.9 1.5 8.3L32 25.1l-7.4 3.9 1.5-8.3-6.1-5.9 8.4-1.2z' fill='%23ffd966'/%3E%3Cpath d='M32 28l12 26H20z' fill='%230f6b35'/%3E%3Crect x='28' y='52' width='8' height='6' rx='1' fill='%23ffd966'/%3E%3C/svg%3E">
 
     <!-- 分享到社交平台时的预览卡片 -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Grand Luxury Tree · 手势控制 3D 圣诞树">
-    <meta property="og:description" content="挥挥手就能让这棵粒子圣诞树炸裂成星云，还能把你的照片挂上去。Three.js + MediaPipe，纯前端。">
+    <meta property="og:title" content="Grand Luxury Tree · 专属 3D 圣诞树">
+    <meta property="og:description" content="挥挥手就能让这棵粒子圣诞树化作星云与爱心影片，每一张照片都在光影里为你环绕。">
     <meta property="og:url" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/">
     <meta property="og:image" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/assets/og-image.png">
     <meta property="og:image:width" content="1200">
@@ -48,66 +48,103 @@
             <div class="title-rule" aria-hidden="true"></div>
         </header>
 
-        <div class="controls-wrapper">
-            <div class="btn-group">
-                <label class="upload-btn">
-                    Select Folder
+        <div class="ui-footer-group">
+            <nav id="mode-dock" aria-label="形态切换">
+                <button class="mode-btn" data-mode="TREE" type="button">圣诞树</button>
+                <button class="mode-btn" data-mode="SCATTER" type="button">星云</button>
+                <button class="mode-btn" data-mode="HEART" type="button">爱心影片</button>
+                <button class="mode-btn" data-mode="FOCUS" type="button">看照片</button>
+            </nav>
+
+            <div class="controls-wrapper" role="toolbar" aria-label="快捷操作">
+                <label class="action-btn creator-only" title="选择照片上传">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                        <circle cx="8.5" cy="9.5" r="1.5"></circle>
+                        <path d="M21 15.5l-4.8-4.8a1.5 1.5 0 0 0-2.1 0L7 17.8"></path>
+                    </svg>
+                    <span class="btn-label">传照片</span>
+                    <input type="file" id="file-input" multiple accept="image/*">
+                </label>
+
+                <label class="action-btn desktop-only creator-only" title="选择整个照片文件夹">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"></path>
+                    </svg>
+                    <span class="btn-label">文件夹</span>
                     <input type="file" id="folder-input" webkitdirectory directory multiple>
                 </label>
 
-                <label class="upload-btn">
-                    Select Files
-                    <input type="file" id="file-input" multiple accept="image/*">
-                </label>
+                <button class="action-btn" id="clean-btn" type="button" title="纯净全屏观赏 / 方便录屏分享">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 3h6v6"></path>
+                        <path d="M9 21H3v-6"></path>
+                        <path d="M21 3l-7 7"></path>
+                        <path d="M3 21l7-7"></path>
+                    </svg>
+                    <span class="btn-label">纯净</span>
+                </button>
+
+                <button class="action-btn" id="save-btn" type="button" title="保存高清纪念图">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 4v11"></path>
+                        <path d="M7.5 10.5L12 15l4.5-4.5"></path>
+                        <path d="M5 19h14"></path>
+                    </svg>
+                    <span class="btn-label" id="save-btn-label">留念</span>
+                </button>
+
+                <button class="action-btn" id="help-btn" type="button" title="手势与互动玩法">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.8c0 1.6-2.4 2.1-2.4 3.4"></path>
+                        <circle cx="12" cy="17" r="0.7" fill="currentColor"></circle>
+                    </svg>
+                    <span class="btn-label">玩法</span>
+                </button>
             </div>
-            <div class="btn-group">
-                <button class="upload-btn" id="save-btn" type="button">Save Image</button>
-                <button class="upload-btn" id="help-btn" type="button">Controls</button>
-            </div>
-            <p class="hint-text">
-                拖拽旋转 · 滚轮缩放<br>
-                H 隐藏 · T 聚树 · S 散开 · L 爱心 · D 调试
-            </p>
         </div>
 
-        <nav id="mode-dock" aria-label="形态切换">
-            <button class="mode-btn" data-mode="TREE" type="button">圣诞树</button>
-            <button class="mode-btn" data-mode="SCATTER" type="button">星云</button>
-            <button class="mode-btn" data-mode="HEART" type="button">爱心</button>
-        </nav>
+        <p class="desktop-hint" aria-hidden="true">拖拽旋转 · 点击照片放大 · H 隐藏界面</p>
     </div>
 
-    <!-- 首次进入的引导 -->
+    <!-- 纯净录屏模式下的极简恢复按钮 -->
+    <button id="restore-ui-btn" type="button" aria-label="恢复界面按钮" hidden>显示按钮</button>
+
+    <!-- 首次进入的客户引导 -->
     <div id="onboarding" hidden>
         <div class="onboarding-card">
-            <span class="onboarding-eyebrow">Gesture &amp; Touch</span>
-            <h2>用手势点亮这棵树</h2>
+            <span class="onboarding-eyebrow">Exclusive Gift · Gesture &amp; Touch</span>
+            <h2>点亮你的专属圣诞树</h2>
             <ul class="gesture-list">
                 <li>
                     <span class="gesture-emoji">✊</span>
                     <strong>握拳</strong>
-                    <span>粒子聚合成繁星圣诞树</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🖐️</span>
-                    <strong>张开手掌</strong>
-                    <span>散开成星云，移动手掌转动视角</span>
+                    <span>繁星聚合成专属圣诞树</span>
                 </li>
                 <li>
                     <span class="gesture-emoji">✌️</span>
                     <strong>比耶（剪刀手）</strong>
-                    <span>先散开再聚成爱心，照片挂满心形</span>
+                    <span>爱心炫目旋转一圈正对你，照片如影片环绕</span>
+                </li>
+                <li>
+                    <span class="gesture-emoji">🖐️</span>
+                    <strong>张开手掌</strong>
+                    <span>散开成璀璨星云，挥手转动视角</span>
                 </li>
                 <li>
                     <span class="gesture-emoji">🤏</span>
-                    <strong>捏合手指</strong>
-                    <span>随时捏合即可抽取一张照片放大</span>
+                    <strong>捏合手指 / 直接点击照片</strong>
+                    <span>随时抽取一张回忆照片拉近欣赏</span>
                 </li>
             </ul>
-            <p class="onboarding-note">
-                没有摄像头也能玩：拖拽旋转、滚轮缩放，<kbd>T</kbd> / <kbd>S</kbd> / <kbd>L</kbd> 切换形态。
+            <p class="onboarding-note onboarding-note-desktop">
+                无摄像头也能玩：拖拽旋转、点击任意照片放大，或点底部按钮切换；<kbd>H</kbd> 进入纯净录屏模式。
             </p>
-            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">进入体验</button>
+            <p class="onboarding-note onboarding-note-mobile">
+                单指拖拽旋转、双指缩放，轻点任意照片放大；点底部「纯净」可隐藏按钮方便录屏分享。
+            </p>
+            <button class="onboarding-start" id="onboarding-close" type="button">开启这份礼物</button>
         </div>
     </div>
 

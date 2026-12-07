@@ -1,5 +1,5 @@
 /**
- * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条、底部触控形态切换。
+ * 界面：加载遮罩、客户形态切换（含看照片轮播）、纯净录屏模式、首次引导、保存纪念图、快捷键、状态条。
  */
 import { STATE } from './config.js';
 import { handleImageUpload } from './photos.js';
@@ -11,25 +11,40 @@ const SEEN_KEY = 'grand-luxury-tree:onboarded';
 let statusEl = null;
 let debugEl = null;
 let onboardingEl = null;
+let restoreUiBtn = null;
 let modeButtons = [];
+let pickNextPhotoFn = null;
 
-export function initUI() {
+export function initUI(options = {}) {
+    pickNextPhotoFn = options.onPickNextPhoto || null;
     statusEl = document.getElementById('status-info');
     debugEl = document.getElementById('debug-info');
     onboardingEl = document.getElementById('onboarding');
+    restoreUiBtn = document.getElementById('restore-ui-btn');
     modeButtons = Array.from(document.querySelectorAll('#mode-dock .mode-btn'));
 
-    document.getElementById('file-input').addEventListener('change', handleImageUpload);
-    document.getElementById('folder-input').addEventListener('change', handleImageUpload);
-    document.getElementById('save-btn').addEventListener('click', onSave);
-    document.getElementById('help-btn').addEventListener('click', () => toggleOnboarding(true));
-    document.getElementById('onboarding-close').addEventListener('click', () => toggleOnboarding(false));
+    document.getElementById('file-input')?.addEventListener('change', handleImageUpload);
+    document.getElementById('folder-input')?.addEventListener('change', handleImageUpload);
+    document.getElementById('save-btn')?.addEventListener('click', onSave);
+    document.getElementById('help-btn')?.addEventListener('click', () => toggleOnboarding(true));
+    document.getElementById('onboarding-close')?.addEventListener('click', () => toggleOnboarding(false));
+    document.getElementById('clean-btn')?.addEventListener('click', () => setCleanMode(true));
+    restoreUiBtn?.addEventListener('click', () => setCleanMode(false));
 
     modeButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
             if (isDemoMode()) return;
             const next = btn.dataset.mode;
             if (!next) return;
+            if (next === 'FOCUS') {
+                const target = pickNextPhotoFn ? pickNextPhotoFn() : null;
+                if (target) {
+                    STATE.mode = 'FOCUS';
+                    STATE.focusTarget = target;
+                    syncModeDock('FOCUS');
+                }
+                return;
+            }
             STATE.mode = next;
             STATE.focusTarget = null;
             syncModeDock(next);
@@ -40,6 +55,11 @@ export function initUI() {
     window.addEventListener('keydown', onKeyDown);
 
     if (!isDemoMode() && !hasSeenOnboarding()) toggleOnboarding(true);
+}
+
+export function setCleanMode(hidden) {
+    document.body.classList.toggle('ui-hidden-all', hidden);
+    if (restoreUiBtn) restoreUiBtn.hidden = !hidden;
 }
 
 export function syncModeDock(mode) {
@@ -70,24 +90,25 @@ function toggleOnboarding(show) {
     }
 }
 
-/* ---------- 保存图片 ---------- */
+/* ---------- 保存纪念图 ---------- */
 
 async function onSave(e) {
     const btn = e.currentTarget;
-    const label = btn.textContent;
+    const labelEl = document.getElementById('save-btn-label') || btn;
+    const label = labelEl.textContent;
     btn.disabled = true;
-    btn.textContent = 'Saving…';
+    labelEl.textContent = '生成中…';
 
     try {
         const ok = await saveImage();
-        btn.textContent = ok ? 'Saved' : 'Failed';
+        labelEl.textContent = ok ? '已保存' : '失败';
     } catch (err) {
         console.error('[tree] 保存图片失败', err);
-        btn.textContent = 'Failed';
+        labelEl.textContent = '失败';
     }
 
     setTimeout(() => {
-        btn.textContent = label;
+        labelEl.textContent = label;
         btn.disabled = false;
     }, 1600);
 }
@@ -101,12 +122,13 @@ function onKeyDown(e) {
 
     if (e.key === 'Escape') {
         toggleOnboarding(false);
+        setCleanMode(false);
         return;
     }
 
     switch (e.key.toLowerCase()) {
         case 'h':
-            document.body.classList.toggle('ui-hidden-all');
+            setCleanMode(!document.body.classList.contains('ui-hidden-all'));
             break;
         case 'd':
             document.body.classList.toggle('debug-visible');
@@ -122,6 +144,16 @@ function onKeyDown(e) {
         case 'l':
             STATE.mode = 'HEART';
             STATE.focusTarget = null;
+            break;
+        case 'f':
+            if (pickNextPhotoFn) {
+                const target = pickNextPhotoFn();
+                if (target) {
+                    STATE.mode = 'FOCUS';
+                    STATE.focusTarget = target;
+                    syncModeDock('FOCUS');
+                }
+            }
             break;
     }
 }

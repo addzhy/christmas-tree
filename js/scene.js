@@ -1,5 +1,6 @@
 /**
- * Three.js 场景搭建：渲染器、相机、灯光、环境贴图、Bloom 后期、星空背景、鼠标轨道控制。
+ * Three.js 场景搭建：渲染器、响应式相机构图、灯光、环境贴图、
+ * 极光夜空背景穹顶、多层闪烁星空、地面光晕、MSAA + Bloom 后期、鼠标/触控轨道控制。
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -8,8 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-import { CONFIG, STATE } from './config.js';
-import { createSparkleTexture } from './utils.js';
+import { CONFIG, STATE, detectDevice } from './config.js';
 
 export let scene;
 export let camera;
@@ -20,21 +20,108 @@ export let mainGroup;
 
 export const clock = new THREE.Clock();
 
+let skyMaterial = null;
+let starMaterial = null;
+let floorGlowMaterial = null;
+let bloomPass = null;
+let resizeCallbacks = [];
+
+export function onSceneResize(cb) {
+    resizeCallbacks.push(cb);
+}
+
+/**
+ * 按当前视口宽高比与设备类型计算最佳相机距离与观察中心：
+ * - 电脑端：树完整居中于标题与底部模式条之间；
+ * - 手机竖屏 / 微信：同时满足垂直与水平视野，保证树身及环绕照片绝不裁切，
+ *   且整体略微上移，避开底部操作栏。
+ */
+export function computeCameraFraming() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const aspect = Math.max(0.32, w / Math.max(1, h));
+    const isPreview = document.body.classList.contains('preview-mode');
+    const isMobile = CONFIG.device.isMobile;
+    const isPortrait = aspect < 0.92;
+
+    const fov = isMobile && isPortrait ? 45 : 42;
+    const vFovRad = THREE.MathUtils.degToRad(fov);
+    const tanHalfV = Math.tan(vFovRad / 2);
+    const tanHalfH = tanHalfV * aspect;
+
+    // 树体视觉包围：高约 27.6（底座 -13.0 到星冠 +14.6），含环绕拍立得半宽约 11.8
+    const treeSpanH = 27.6;
+    const treeHalfW = 11.8;
+
+    let verticalFill;
+    let horizontalFill;
+    let targetY;
+    let camY;
+
+    if (isPreview) {
+        verticalFill = isPortrait ? 0.66 : 0.74;
+        horizontalFill = 0.86;
+        targetY = isPortrait ? -0.4 : 0.8;
+        camY = isPortrait ? 1.2 : 1.8;
+    } else if (isMobile && isPortrait) {
+        // 手机竖屏：上方标题 + 下方双层悬浮条，留足呼吸感
+        verticalFill = 0.60;
+        horizontalFill = 0.86;
+        // targetY 略偏下，树在视觉上自然上浮到中间安全区
+        targetY = -1.6;
+        camY = 0.6;
+    } else if (isMobile) {
+        // 手机横屏
+        verticalFill = 0.68;
+        horizontalFill = 0.82;
+        targetY = 0.2;
+        camY = 1.4;
+    } else {
+        // 电脑端（含分屏窄窗与超宽屏）
+        verticalFill = 0.71;
+        horizontalFill = 0.80;
+        targetY = 0.4;
+        camY = 1.6;
+    }
+
+    const zForHeight = (treeSpanH / 2) / (tanHalfV * verticalFill);
+    const zForWidth = treeHalfW / (tanHalfH * horizontalFill);
+    const z = THREE.MathUtils.clamp(Math.max(zForHeight, zForWidth), 36, 98);
+
+    return { fov, z, y: camY, targetY };
+}
+
 export function initScene() {
     const container = document.getElementById('canvas-container');
+    const framing = computeCameraFraming();
+
+    CONFIG.camera.z = framing.z;
+    CONFIG.camera.y = framing.y;
+    CONFIG.camera.targetY = framing.targetY;
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(CONFIG.colors.bg);
-    scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.011);
+    scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.0085);
 
-    camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 1.8, CONFIG.camera.z);
+    camera = new THREE.PerspectiveCamera(
+        framing.fov,
+        window.innerWidth / Math.max(1, window.innerHeight),
+        0.1,
+        1000
+    );
+    camera.position.set(0, framing.y, framing.z);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: false,
+    });
+    const dpr = getEffectivePixelRatio();
+    renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.14;
     container.appendChild(renderer.domElement);
 
     mainGroup = new THREE.Group();
@@ -42,11 +129,20 @@ export function initScene() {
 
     setupEnvironment();
     setupLights();
+    setupSkyBackdrop();
     setupBackdropStars();
-    setupControls();
-    setupPostProcessing();
+    setupFloorGlow();
+    setupControls(framing);
+    setupPostProcessing(dpr);
 
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+    window.visualViewport?.addEventListener('resize', onResize);
+}
+
+function getEffectivePixelRatio() {
+    const maxDpr = CONFIG.render.maxPixelRatio || CONFIG.render.pixelRatio || 2;
+    return Math.min(Math.max(window.devicePixelRatio || 1, 1), maxDpr);
 }
 
 function setupEnvironment() {
@@ -56,72 +152,279 @@ function setupEnvironment() {
 }
 
 function setupLights() {
-    scene.add(new THREE.AmbientLight(0xffe6f0, 0.48));
+    const c = CONFIG.colors;
+    scene.add(new THREE.AmbientLight(c.pearlBlush, 0.46));
 
-    // 树内柔粉核心光
-    const innerLight = new THREE.PointLight(0xffb6d0, 2.3, 24);
+    // 树内柔光核心
+    const innerLight = new THREE.PointLight(c.blushPink, 2.35, 26);
     innerLight.position.set(0, 2, 0);
     mainGroup.add(innerLight);
 
-    // 树底暖粉光晕
-    const baseLight = new THREE.PointLight(0xffd6e6, 1.8, 14);
+    // 树底暖光晕
+    const baseLight = new THREE.PointLight(c.pearlBlush, 1.85, 16);
     baseLight.position.set(0, -CONFIG.particles.treeHeight / 2 + 1.2, 2);
     mainGroup.add(baseLight);
 
-    // 玫瑰粉主聚光灯
-    const spotPink = new THREE.SpotLight(0xffbfd4, 620);
-    spotPink.position.set(28, 38, 36);
-    spotPink.angle = 0.55;
-    spotPink.penumbra = 0.65;
-    scene.add(spotPink);
+    // 主聚光灯
+    const spotMain = new THREE.SpotLight(c.blushPink, 640);
+    spotMain.position.set(28, 38, 36);
+    spotMain.angle = 0.55;
+    spotMain.penumbra = 0.65;
+    scene.add(spotMain);
 
-    // 丁香紫蓝轮廓背光
-    const spotMoon = new THREE.SpotLight(0x9a8cff, 460);
-    spotMoon.position.set(-32, 22, -30);
-    spotMoon.angle = 0.6;
-    spotMoon.penumbra = 0.7;
-    scene.add(spotMoon);
+    // 轮廓背光
+    const spotRim = new THREE.SpotLight(c.sky?.nebulaB || 0x9a8cff, 460);
+    spotRim.position.set(-32, 22, -30);
+    spotRim.angle = 0.6;
+    spotRim.penumbra = 0.7;
+    scene.add(spotRim);
 
-    const fill = new THREE.DirectionalLight(0xfff0f5, 0.55);
+    const fill = new THREE.DirectionalLight(c.pearlBlush, 0.52);
     fill.position.set(0, 4, 48);
     scene.add(fill);
 }
 
+/**
+ * 极光星云夜空穹顶：替代扁平纯色背景，
+ * 带有天顶-中空-地平线柔美渐变、树后柔光气场与缓缓流动的极光云纱。
+ */
+function setupSkyBackdrop() {
+    const sky = CONFIG.colors.sky || {
+        zenith: 0x05020a,
+        mid: 0x160922,
+        horizon: 0x2d1132,
+        nebulaA: 0xc24b85,
+        nebulaB: 0x62369c,
+    };
+
+    const geo = new THREE.SphereGeometry(280, 40, 28);
+    skyMaterial = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+            uTime: { value: 0 },
+            uZenith: { value: new THREE.Color(sky.zenith) },
+            uMid: { value: new THREE.Color(sky.mid) },
+            uHorizon: { value: new THREE.Color(sky.horizon) },
+            uNebulaA: { value: new THREE.Color(sky.nebulaA) },
+            uNebulaB: { value: new THREE.Color(sky.nebulaB) },
+        },
+        vertexShader: /* glsl */ `
+            varying vec3 vDir;
+            void main() {
+                vDir = normalize(position);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uTime;
+            uniform vec3 uZenith;
+            uniform vec3 uMid;
+            uniform vec3 uHorizon;
+            uniform vec3 uNebulaA;
+            uniform vec3 uNebulaB;
+
+            varying vec3 vDir;
+
+            float wave(vec2 p, float t) {
+                float v = 0.0;
+                v += sin(p.x * 2.1 + t * 0.16) * cos(p.y * 1.7 - t * 0.11);
+                v += 0.55 * sin(p.x * 4.3 - p.y * 2.6 + t * 0.22);
+                v += 0.30 * cos(p.x * 6.8 + p.y * 4.9 - t * 0.19);
+                return v * 0.5 + 0.5;
+            }
+
+            void main() {
+                vec3 d = normalize(vDir);
+                float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+
+                // 天顶到地平线的丝绒渐变
+                vec3 col = mix(uHorizon, uMid, smoothstep(0.18, 0.56, h));
+                col = mix(col, uZenith, smoothstep(0.54, 0.96, h));
+
+                // 柔和流动的极光星云薄纱（偏中上空，不喧宾夺主）
+                float az = atan(d.x, d.z);
+                vec2 uv = vec2(az * 0.65, d.y * 2.2);
+                float n1 = wave(uv, uTime);
+                float n2 = wave(uv * 1.45 + vec2(1.7, -0.9), -uTime * 0.8);
+                float band = smoothstep(-0.18, 0.22, d.y) * (1.0 - smoothstep(0.32, 0.86, d.y));
+                float curtain = smoothstep(0.42, 0.92, n1 * 0.65 + n2 * 0.35) * band;
+
+                col += uNebulaA * curtain * 0.22;
+                col += uNebulaB * smoothstep(0.45, 0.95, n2) * band * 0.18;
+
+                // 画面中央深处隐约的暖色辉光，衬托树冠层次
+                float horizonGlow = exp(-pow((d.y + 0.04) * 3.8, 2.0));
+                col += uNebulaA * horizonGlow * 0.09;
+
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `,
+    });
+
+    const dome = new THREE.Mesh(geo, skyMaterial);
+    dome.frustumCulled = false;
+    dome.renderOrder = -10;
+    scene.add(dome);
+}
+
+/**
+ * 多层闪烁星空：GPU 着色器驱动，带微弱色温变化与自然呼吸闪烁。
+ */
 function setupBackdropStars() {
-    const starCount = 460;
+    const starCount = CONFIG.particles.starCount || 720;
     const positions = new Float32Array(starCount * 3);
+    const colors = new Float32Array(starCount * 3);
+    const sizes = new Float32Array(starCount);
+    const phases = new Float32Array(starCount);
+
+    const cPearl = new THREE.Color(CONFIG.colors.pearlBlush);
+    const cTint = new THREE.Color(CONFIG.colors.blushPink);
+    const cCool = new THREE.Color(0xdbe8ff);
+    const tmp = new THREE.Color();
+
     for (let i = 0; i < starCount; i++) {
-        const r = 75 + Math.random() * 85;
+        const r = 88 + Math.random() * 145;
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
         positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
         positions[i * 3 + 2] = r * Math.cos(phi);
+
+        const roll = Math.random();
+        if (roll < 0.55) tmp.copy(cPearl);
+        else if (roll < 0.82) tmp.copy(cTint);
+        else tmp.copy(cCool);
+
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+
+        // 8% 亮星，其余为细密远星
+        sizes[i] = Math.random() < 0.08 ? 2.0 + Math.random() * 1.5 : 0.65 + Math.random() * 1.05;
+        phases[i] = Math.random() * Math.PI * 2;
     }
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-        color: 0xffe6f0,
-        size: 0.6,
-        map: createSparkleTexture(),
+    geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    starMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uPixelRatio: { value: renderer.getPixelRatio() },
+        },
+        vertexShader: /* glsl */ `
+            attribute vec3 aColor;
+            attribute float aSize;
+            attribute float aPhase;
+
+            uniform float uTime;
+            uniform float uPixelRatio;
+
+            varying vec3 vColor;
+            varying float vAlpha;
+
+            void main() {
+                vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                gl_Position = projectionMatrix * mv;
+
+                float twinkle = 0.52 + 0.48 * sin(uTime * (0.9 + fract(aPhase) * 1.8) + aPhase * 6.28);
+                vColor = aColor;
+                vAlpha = twinkle * 0.72;
+
+                float dist = max(-mv.z, 1.0);
+                gl_PointSize = clamp(aSize * uPixelRatio * (190.0 / dist), 1.0, 7.5);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            varying vec3 vColor;
+            varying float vAlpha;
+
+            void main() {
+                vec2 uv = gl_PointCoord - 0.5;
+                float d = length(uv);
+                if (d > 0.5) discard;
+                float core = exp(-d * d * 26.0);
+                float glow = pow(smoothstep(0.5, 0.0, d), 2.4) * 0.45;
+                float a = clamp(core + glow, 0.0, 1.0) * vAlpha;
+                gl_FragColor = vec4(vColor, a);
+            }
+        `,
         transparent: true,
-        opacity: 0.42,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
     });
-    const stars = new THREE.Points(geo, mat);
+
+    const stars = new THREE.Points(geo, starMaterial);
     stars.frustumCulled = false;
     scene.add(stars);
 }
 
-function setupControls() {
+/**
+ * 树底柔和地面光晕，让圣诞树稳稳浮于星光舞台之上，不再悬在纯黑虚空中。
+ */
+function setupFloorGlow() {
+    const floorColor = CONFIG.colors.sky?.floorGlow || CONFIG.colors.softRose;
+    const geo = new THREE.PlaneGeometry(46, 46);
+    geo.rotateX(-Math.PI / 2);
+
+    floorGlowMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uColor: { value: new THREE.Color(floorColor) },
+        },
+        vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uTime;
+            uniform vec3 uColor;
+            varying vec2 vUv;
+
+            void main() {
+                float d = length(vUv - 0.5) * 2.0;
+                if (d > 1.0) discard;
+                float pulse = 0.92 + 0.08 * sin(uTime * 1.4);
+                float glow = pow(1.0 - d, 2.8) * 0.22 * pulse;
+                float ring = exp(-pow((d - 0.48) * 9.0, 2.0)) * 0.06 * pulse;
+                gl_FragColor = vec4(uColor, glow + ring);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+    });
+
+    const floorMesh = new THREE.Mesh(geo, floorGlowMaterial);
+    floorMesh.position.set(0, -CONFIG.particles.treeHeight / 2 - 0.65, 0);
+    floorMesh.frustumCulled = false;
+    scene.add(floorMesh);
+}
+
+export function updateBackdrop() {
+    const t = clock.elapsedTime;
+    if (skyMaterial) skyMaterial.uniforms.uTime.value = t;
+    if (starMaterial) starMaterial.uniforms.uTime.value = t;
+    if (floorGlowMaterial) floorGlowMaterial.uniforms.uTime.value = t;
+}
+
+function setupControls(framing) {
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
     controls.minDistance = CONFIG.camera.minDistance;
     controls.maxDistance = CONFIG.camera.maxDistance;
-    controls.target.set(0, 1.5, 0);
+    controls.target.set(0, framing.targetY, 0);
 
     controls.addEventListener('start', () => { STATE.userControllingCamera = true; });
     controls.addEventListener('end', () => { STATE.userControllingCamera = false; });
@@ -129,22 +432,68 @@ function setupControls() {
     controls.update();
 }
 
-function setupPostProcessing() {
-    const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
-        0.46, // strength
-        0.58, // radius
-        0.68  // threshold
+function setupPostProcessing(dpr) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+
+    // WebGL2 开启 4x MSAA + HalfFloat 渲染目标，解决手机端与微信中后期锯齿/发糊问题
+    const renderTarget = new THREE.WebGLRenderTarget(
+        Math.max(1, Math.floor(w * dpr)),
+        Math.max(1, Math.floor(h * dpr)),
+        {
+            type: THREE.HalfFloatType,
+            samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+        }
     );
 
-    composer = new EffectComposer(renderer);
+    bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(w, h),
+        0.44, // strength
+        0.55, // radius
+        0.70  // threshold
+    );
+
+    composer = new EffectComposer(renderer, renderTarget);
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(bloomPass);
 }
 
 function onResize() {
-    camera.aspect = window.innerWidth / window.innerHeight;
+    detectDevice();
+
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    const dpr = getEffectivePixelRatio();
+    const framing = computeCameraFraming();
+
+    CONFIG.camera.z = framing.z;
+    CONFIG.camera.y = framing.y;
+    CONFIG.camera.targetY = framing.targetY;
+    CONFIG.render.pixelRatio = dpr;
+
+    camera.fov = framing.fov;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setSize(window.innerWidth, window.innerHeight);
+
+    if (!STATE.userControllingCamera) {
+        // 保持当前水平旋转角度，仅同步适配后的观察距离与高度
+        const dir = camera.position.clone().sub(controls.target);
+        if (dir.lengthSq() < 0.001) dir.set(0, 0, 1);
+        dir.normalize();
+        controls.target.set(0, framing.targetY, 0);
+        camera.position.copy(controls.target).addScaledVector(dir, framing.z);
+        camera.position.y = framing.y;
+    }
+
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h);
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+
+    if (starMaterial) starMaterial.uniforms.uPixelRatio.value = dpr;
+    for (const cb of resizeCallbacks) cb(dpr);
+
+    controls.update();
 }

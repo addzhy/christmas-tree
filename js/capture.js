@@ -1,13 +1,10 @@
 /**
- * 把当前画面导出成一张可以直接发出去的图片。
- *
- * 用户把自己的照片挂上树之后，最自然的下一步就是截图分享 —— 与其让他们
- * 用系统截图拍到一堆按钮，不如直接给一张干净的、带标题的成品图。
+ * 把当前画面导出成一张可以直接发出去的高清成品图。
  */
+import { CONFIG, PALETTES } from './config.js';
 import { composer, renderer } from './scene.js';
 
-const TITLE = 'Merry Christmas';
-const WATERMARK = 'github.com/Timo8848/gesture-Christmas_tree-3d_with_photo';
+const WATERMARK = 'Grand Luxury Tree';
 
 /**
  * @returns {Promise<boolean>} 是否成功触发保存
@@ -33,15 +30,9 @@ export async function saveImage() {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const filename = `christmas-tree-${stamp}.png`;
 
-    // 不能用 `'download' in link` 做特性检测 —— 这个属性在所有浏览器上都存在，
-    // 包括那些会直接忽略它的 iOS Safari，所以分支永远走不到 else。
-    // 只能认平台：iOS 上直接开新标签，让用户长按保存。
     const opened = isIOS() ? window.open(url, '_blank') : clickDownload(url, filename);
-
-    // 给浏览器一点时间读完 blob 再释放
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 
-    // 弹窗被拦截时如实返回 false，不然界面会显示「已保存」但其实什么也没发生
     return Boolean(opened);
 }
 
@@ -54,39 +45,38 @@ function clickDownload(url, filename) {
 }
 
 function isIOS() {
-    // iPadOS 13 起 userAgent 伪装成 Mac，得靠触摸点数量再确认一次
     const ua = navigator.userAgent;
     return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 function drawTitle(ctx, width, height) {
-    const scale = width / 1600;
+    const palette = PALETTES[CONFIG.paletteName] || PALETTES.pink;
+    const css = palette.css;
+    const base = Math.min(width, height);
+    const scale = base / 900;
 
     ctx.textAlign = 'center';
     ctx.shadowBlur = 0;
-    ctx.font = `400 ${Math.round(12 * scale)}px Cinzel, "Times New Roman", serif`;
-    ctx.letterSpacing = `${Math.round(5 * scale)}px`;
-    ctx.fillStyle = 'rgba(255, 198, 217, 0.78)';
-    ctx.fillText('BLUSH STARLIGHT EDITION', width / 2, 54 * scale);
+    ctx.font = `400 ${Math.round(11 * scale)}px Cinzel, "Times New Roman", serif`;
+    ctx.fillStyle = css['--ink-dim'];
+    ctx.fillText(CONFIG.branding.eyebrow.toUpperCase(), width / 2, 52 * scale);
 
-    ctx.shadowColor = 'rgba(255, 168, 200, 0.42)';
-    ctx.shadowBlur = 28 * scale;
+    ctx.shadowColor = `rgba(${css['--accent-rgb']}, 0.42)`;
+    ctx.shadowBlur = 24 * scale;
 
-    const size = Math.round(48 * scale);
+    const size = Math.round(40 * scale);
     ctx.font = `500 ${size}px Cinzel, "Times New Roman", serif`;
-    ctx.letterSpacing = `${Math.round(7 * scale)}px`;
 
-    const gradient = ctx.createLinearGradient(0, 68 * scale, 0, 68 * scale + size);
-    gradient.addColorStop(0, '#fff7fa');
-    gradient.addColorStop(0.6, '#ffd4e3');
-    gradient.addColorStop(1, '#e08ca9');
+    const gradient = ctx.createLinearGradient(0, 64 * scale, 0, 64 * scale + size);
+    gradient.addColorStop(0, css['--title-from']);
+    gradient.addColorStop(0.6, css['--title-mid']);
+    gradient.addColorStop(1, css['--title-to']);
     ctx.fillStyle = gradient;
-    ctx.fillText(TITLE, width / 2, (66 + 44) * scale);
+    ctx.fillText(CONFIG.branding.title, width / 2, (64 + 38) * scale);
 
     ctx.shadowBlur = 0;
-    ctx.letterSpacing = '0px';
-    ctx.font = `400 ${Math.round(13 * scale)}px ui-monospace, Menlo, monospace`;
-    ctx.fillStyle = 'rgba(255, 198, 217, 0.38)';
+    ctx.font = `400 ${Math.round(12 * scale)}px ui-monospace, Menlo, monospace`;
+    ctx.fillStyle = `rgba(${css['--accent-rgb']}, 0.36)`;
     ctx.textAlign = 'right';
-    ctx.fillText(WATERMARK, width - 28 * scale, height - 24 * scale);
+    ctx.fillText(WATERMARK, width - 24 * scale, height - 22 * scale);
 }

@@ -1,17 +1,17 @@
 /**
- * 单个粒子的行为：在「树形」「散开」「聚焦」「爱心」目标位置之间插值。
+ * 单个粒子的行为：在「树形」「散开」「聚焦」「爱心（含照片电影胶片环绕）」目标位置之间插值。
  */
 import * as THREE from 'three';
 import { camera, mainGroup, clock } from './scene.js';
 import { damp } from './utils.js';
-import { sampleHeartPoint, sampleTreePoint } from './treeShape.js';
+import { HEART_Y_OFFSET, sampleHeartPoint, sampleTreePoint } from './treeShape.js';
 
 const _tmpScale = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
+const _tmpForward = new THREE.Vector3();
+const _tmpWorldPos = new THREE.Vector3();
+const _tmpCamDir = new THREE.Vector3();
 const _invMatrix = new THREE.Matrix4();
-
-/** FOCUS 模式下被选中照片飞到的位置（世界坐标）。 */
-const FOCUS_WORLD_POS = new THREE.Vector3(0, 2, 35);
 
 export const particleSystem = [];
 
@@ -35,6 +35,8 @@ export class Particle {
         this.posHeart = new THREE.Vector3();
         this.baseScale = mesh.scale.x;
 
+        this.photoIndex = 0;
+        this.photoTotal = 1;
         this.treeYaw = 0;
         this.treeTiltX = 0;
         this.swayPhase = Math.random() * Math.PI * 2;
@@ -90,22 +92,60 @@ export class Particle {
         );
     }
 
+    /** 计算爱心模式下电影胶片环绕轨道上的动态位置。 */
+    computeFilmstripTarget(out) {
+        const total = Math.max(1, this.photoTotal);
+        const t = clock.elapsedTime;
+        // 稳定优雅的影片公转速度，让每张照片依次划过爱心正前方
+        const orbitSpeed = 0.34;
+        const angle = (this.photoIndex / total) * Math.PI * 2 + t * orbitSpeed;
+
+        // 照片较多时自动分轻微双层高度，保证像电影胶片带一样错落不遮挡
+        const multiLayer = total > 10;
+        const ringPad = multiLayer ? (this.photoIndex % 2 === 0 ? 0.6 : -0.6) : 0;
+        const radiusX = 14.2 + ringPad;
+        const radiusZ = 12.2 + ringPad;
+
+        const rx = Math.cos(angle) * radiusX;
+        const rz = Math.sin(angle) * radiusZ;
+        // 轻微倾角 + 柔和波浪起伏，营造沉浸式 3D 环绕影片氛围
+        const layerY = multiLayer ? (this.photoIndex % 2 === 0 ? 1.05 : -1.05) : 0;
+        const waveY = Math.sin(angle * 2.0) * 0.72;
+        const tiltY = rz * 0.13;
+
+        out.set(rx, HEART_Y_OFFSET + layerY + waveY + tiltY, rz);
+        return out;
+    }
+
     update(dt, mode, focusTargetMesh, heartBursting = false, introProgress = 1) {
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
         if (isFocused) {
+            // 始终飞到当前相机正前方合适距离，适配手机端和电脑端不同视距
+            camera.getWorldDirection(_tmpForward);
             _invMatrix.copy(mainGroup.matrixWorld).invert();
-            target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
+            target = _tmpTarget
+                .copy(camera.position)
+                .addScaledVector(_tmpForward, 15.5)
+                .applyMatrix4(_invMatrix);
         } else if (mode === 'SCATTER' || mode === 'FOCUS' || (mode === 'HEART' && heartBursting)) {
             target = this.posScatter;
         } else if (mode === 'HEART') {
-            target = this.posHeart;
+            target = this.type === 'PHOTO'
+                ? this.computeFilmstripTarget(_tmpTarget)
+                : this.posHeart;
         } else {
             target = this.posTree;
         }
 
-        const speed = isFocused ? 5.0 : (mode === 'HEART' && heartBursting) ? 4.2 : 2.3;
+        const speed = isFocused
+            ? 5.0
+            : (mode === 'HEART' && heartBursting)
+                ? 4.4
+                : (mode === 'HEART' && this.type === 'PHOTO')
+                    ? 3.2
+                    : 2.3;
         this.mesh.position.lerp(target, damp(speed, dt));
 
         if (mode === 'SCATTER' || (mode === 'HEART' && heartBursting)) {
@@ -114,6 +154,7 @@ export class Particle {
             this.mesh.rotation.z += this.spinSpeed.z * dt;
         } else if (mode === 'HEART') {
             if (this.type === 'PHOTO') {
+                // 每张环绕照片始终清晰面向观众，避免背面穿帮
                 this.mesh.lookAt(camera.position);
             } else {
                 const k = damp(3.0, dt);
@@ -165,7 +206,19 @@ export class Particle {
         }
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
         if (mode === 'HEART') {
-            if (this.type === 'PHOTO') return heartBursting ? this.baseScale * 1.4 : this.baseScale * 1.18;
+            if (this.type === 'PHOTO') {
+                if (heartBursting) return this.baseScale * 1.35;
+                // 划过爱心正前方时微微放大，划到后方时柔和缩小，呈现电影胶片景深感
+                this.mesh.getWorldPosition(_tmpWorldPos);
+                _tmpCamDir.copy(camera.position).setY(0).normalize();
+                const frontness = THREE.MathUtils.clamp(
+                    (_tmpWorldPos.x * _tmpCamDir.x + _tmpWorldPos.z * _tmpCamDir.z) / 14.5,
+                    -1,
+                    1
+                );
+                const cinemaScale = THREE.MathUtils.lerp(0.95, 1.36, frontness * 0.5 + 0.5);
+                return this.baseScale * cinemaScale;
+            }
             return this.baseScale * 0.72;
         }
         if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;

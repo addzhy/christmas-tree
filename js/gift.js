@@ -7,7 +7,7 @@
  * 这里在浏览器里解密成 blob: URL 再交给 three.js 当纹理，
  * 所以仓库、CDN、爬虫看到的都只是密文。
  */
-import { CONFIG, applyPalette } from './config.js';
+import { CONFIG, STATE, applyPalette } from './config.js';
 
 const ENC_MAGIC = 'XG01';
 const KEY_BYTES = 32;
@@ -131,6 +131,8 @@ export async function loadGiftConfig() {
             CONFIG.preload.giftPhotos = names.map((name) => `./gifts/${giftId}/photos/${name}`);
         }
 
+        STATE.isGiftMode = true;
+        document.body.classList.add('gift-mode');
         applyBrandingToDOM();
         console.info(`[tree] 已加载定制礼物：${giftId}`);
         return giftId;

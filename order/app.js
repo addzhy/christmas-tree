@@ -63,6 +63,11 @@ function initPricingUI() {
     if (ORDER_CONFIG.brandName) {
         els.brandBadge.textContent = ORDER_CONFIG.brandName;
     }
+    if (ORDER_CONFIG.freeMode) {
+        els.priceRow.hidden = true;
+        els.unlockBtnText.textContent = '生成我的专属圣诞树链接';
+        return;
+    }
     if (typeof ORDER_CONFIG.price === 'number' && ORDER_CONFIG.price > 0) {
         const formatted = `${ORDER_CONFIG.currency || '¥'}${ORDER_CONFIG.price.toFixed(2).replace(/\.00$/, '')}`;
         els.priceRow.hidden = false;
@@ -439,6 +444,32 @@ function showResultModal(finalUrl) {
     els.resultModal.hidden = false;
 }
 
+/** 免支付体验模式：直接本地加密照片并调用本地出链接口生成可体验的真实专属链接。 */
+async function generateDirectlyInFreeMode() {
+    const prevText = els.unlockBtnText.textContent;
+    els.unlockBtn.disabled = true;
+    els.unlockBtnText.textContent = '正在加密并生成专属链接…';
+    try {
+        const { keyToken, config, files } = await encryptAllPhotosClientSide();
+        const res = await fetch('/api/local-gift', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ config, files }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '本地生成失败');
+
+        const base = ORDER_CONFIG.siteBase.replace(/\/+$/, '');
+        const finalUrl = `${base}/?id=${data.giftId}#k=${keyToken}`;
+        showResultModal(finalUrl);
+    } catch (err) {
+        showToast(`生成失败：${err.message}`, 3200);
+    } finally {
+        els.unlockBtn.disabled = false;
+        els.unlockBtnText.textContent = prevText;
+    }
+}
+
 /* ---------- 事件绑定 ---------- */
 
 function bindEvents() {
@@ -486,9 +517,13 @@ function bindEvents() {
         });
     });
 
-    els.unlockBtn.addEventListener('click', () => {
+    els.unlockBtn.addEventListener('click', async () => {
         if (!state.photos.length) {
-            showToast('请先上传至少 1 张照片再解锁');
+            showToast('请先上传至少 1 张照片再生成');
+            return;
+        }
+        if (ORDER_CONFIG.freeMode) {
+            await generateDirectlyInFreeMode();
             return;
         }
         renderChannelTabs();

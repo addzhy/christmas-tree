@@ -213,6 +213,53 @@ export function createTreeBodyGeometry() {
 export const HEART_SCALE = 0.68;
 export const HEART_Y_OFFSET = 1.8;
 
+/** 爱心模式下照片环绕轨道参数（立体倾斜椭圆，兼顾桌面与手机竖屏视野）。 */
+export const HEART_ORBIT = {
+    rx: 12.4,
+    rz: 10.6,
+    tiltX: 0.22,
+    tiltZ: 0.12,
+    centerY: HEART_Y_OFFSET,
+};
+
+/**
+ * 计算爱心周围 3D 倾斜环绕轨道上角度 angle 处的精确坐标。
+ */
+export function evalHeartOrbitPoint(angle, radialOffset = 0, verticalOffset = 0) {
+    const x0 = Math.cos(angle) * (HEART_ORBIT.rx + radialOffset);
+    const y0 = verticalOffset;
+    const z0 = Math.sin(angle) * (HEART_ORBIT.rz + radialOffset);
+
+    const cx = Math.cos(HEART_ORBIT.tiltX);
+    const sx = Math.sin(HEART_ORBIT.tiltX);
+    const y1 = y0 * cx - z0 * sx;
+    const z1 = y0 * sx + z0 * cx;
+
+    const cz = Math.cos(HEART_ORBIT.tiltZ);
+    const sz = Math.sin(HEART_ORBIT.tiltZ);
+    const x2 = x0 * cz - y1 * sz;
+    const y2 = x0 * sz + y1 * cz;
+
+    return {
+        x: x2,
+        y: y2 + HEART_ORBIT.centerY,
+        z: z1,
+    };
+}
+
+/**
+ * 生成爱心周围电影胶片环绕轨道的闭合曲线，供细光环渲染使用。
+ */
+export function createHeartOrbitCurve(steps = 128) {
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const p = evalHeartOrbitPoint(a);
+        pts.push(new THREE.Vector3(p.x, p.y, p.z));
+    }
+    return new THREE.CatmullRomCurve3(pts, true);
+}
+
 /**
  * 计算参数 u (0..2π) 处爱心轮廓的 3D 坐标。
  */

@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 import { mainGroup } from './scene.js';
 import { Particle, particleSystem } from './particle.js';
 import { createPlaceholderTexture } from './utils.js';
-import { HEART_Y_OFFSET, treeOuterRadius } from './treeShape.js';
+import { evalHeartOrbitPoint, treeOuterRadius } from './treeShape.js';
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
@@ -157,12 +157,8 @@ export function updatePhotoLayout() {
 
         // 2. 爱心电影胶片环绕初始位置（运行中由 particle.js 实时驱动丝滑公转）
         const orbitAngle = (i / photos.length) * Math.PI * 2;
-        const radiusX = 14.2;
-        const radiusZ = 12.2;
-        const rx = Math.cos(orbitAngle) * radiusX;
-        const rz = Math.sin(orbitAngle) * radiusZ;
-        const ry = HEART_Y_OFFSET + Math.sin(orbitAngle * 2) * 0.8 + rz * 0.14;
-        p.posHeart.set(rx, ry, rz);
+        const hp = evalHeartOrbitPoint(orbitAngle);
+        p.posHeart.set(hp.x, hp.y, hp.z);
     });
 }
 

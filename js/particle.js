@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { camera, mainGroup, clock } from './scene.js';
 import { damp } from './utils.js';
-import { HEART_Y_OFFSET, sampleHeartPoint, sampleTreePoint } from './treeShape.js';
+import { evalHeartOrbitPoint, sampleHeartPoint, sampleTreePoint } from './treeShape.js';
 
 const _tmpScale = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
@@ -96,24 +96,18 @@ export class Particle {
     computeFilmstripTarget(out) {
         const total = Math.max(1, this.photoTotal);
         const t = clock.elapsedTime;
-        // 稳定优雅的影片公转速度，让每张照片依次划过爱心正前方
-        const orbitSpeed = 0.34;
+        // 清晰可见的电影胶片公转速度（约 10 秒绕爱心完整一圈），每张照片依次划过爱心正前方
+        const orbitSpeed = 0.62;
         const angle = (this.photoIndex / total) * Math.PI * 2 + t * orbitSpeed;
 
-        // 照片较多时自动分轻微双层高度，保证像电影胶片带一样错落不遮挡
+        // 照片较多时自动分轻微双层错落，避免拥挤遮挡
         const multiLayer = total > 10;
-        const ringPad = multiLayer ? (this.photoIndex % 2 === 0 ? 0.6 : -0.6) : 0;
-        const radiusX = 14.2 + ringPad;
-        const radiusZ = 12.2 + ringPad;
+        const ringPad = multiLayer ? (this.photoIndex % 2 === 0 ? 0.65 : -0.55) : 0;
+        const layerY = multiLayer ? (this.photoIndex % 2 === 0 ? 0.95 : -0.95) : 0;
+        const waveY = Math.sin(angle * 2.0) * 0.55;
 
-        const rx = Math.cos(angle) * radiusX;
-        const rz = Math.sin(angle) * radiusZ;
-        // 轻微倾角 + 柔和波浪起伏，营造沉浸式 3D 环绕影片氛围
-        const layerY = multiLayer ? (this.photoIndex % 2 === 0 ? 1.05 : -1.05) : 0;
-        const waveY = Math.sin(angle * 2.0) * 0.72;
-        const tiltY = rz * 0.13;
-
-        out.set(rx, HEART_Y_OFFSET + layerY + waveY + tiltY, rz);
+        const pt = evalHeartOrbitPoint(angle, ringPad, layerY + waveY);
+        out.set(pt.x, pt.y, pt.z);
         return out;
     }
 
@@ -208,15 +202,15 @@ export class Particle {
         if (mode === 'HEART') {
             if (this.type === 'PHOTO') {
                 if (heartBursting) return this.baseScale * 1.35;
-                // 划过爱心正前方时微微放大，划到后方时柔和缩小，呈现电影胶片景深感
+                // 划过爱心正前方时清晰放大，划到后方时柔和缩小，呈现立体电影环绕景深感
                 this.mesh.getWorldPosition(_tmpWorldPos);
                 _tmpCamDir.copy(camera.position).setY(0).normalize();
                 const frontness = THREE.MathUtils.clamp(
-                    (_tmpWorldPos.x * _tmpCamDir.x + _tmpWorldPos.z * _tmpCamDir.z) / 14.5,
+                    (_tmpWorldPos.x * _tmpCamDir.x + _tmpWorldPos.z * _tmpCamDir.z) / 12.5,
                     -1,
                     1
                 );
-                const cinemaScale = THREE.MathUtils.lerp(0.95, 1.36, frontness * 0.5 + 0.5);
+                const cinemaScale = THREE.MathUtils.lerp(1.10, 1.62, frontness * 0.5 + 0.5);
                 return this.baseScale * cinemaScale;
             }
             return this.baseScale * 0.72;

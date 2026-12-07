@@ -12,6 +12,7 @@ import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture, createSparkleTexture, damp } from './utils.js';
 import {
     createGarlandCurve,
+    createHeartOrbitCurve,
     createTreeBodyGeometry,
     sampleCanopyParticle,
     sampleHeartPoint,
@@ -25,6 +26,7 @@ let canopyPoints = null;
 let garlandTube = null;
 let garlandSubTube = null;
 let garlandPoints = null;
+let heartOrbitRing = null;
 let baseGroup = null;
 let baseRingOuter = null;
 let baseRingInner = null;
@@ -38,6 +40,7 @@ export function createTree() {
 
     createCanopyParticles(sparkleTex);
     createSpiralGarland(sparkleTex);
+    createHeartOrbitHalo();
     createOrnaments();
     createTreeBody();
     createBaseAccent();
@@ -367,6 +370,24 @@ function createSpiralGarland(sparkleTex) {
     mainGroup.add(garlandPoints);
 }
 
+/* ---------- 2.5 爱心周围照片环绕细光轨（仅在 HEART 态渐显） ---------- */
+
+function createHeartOrbitHalo() {
+    const curve = createHeartOrbitCurve(140);
+    const geo = new THREE.TubeGeometry(curve, 140, 0.036, 8, true);
+    const mat = new THREE.MeshBasicMaterial({
+        color: CONFIG.colors.blushPink,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    heartOrbitRing = new THREE.Mesh(geo, mat);
+    heartOrbitRing.frustumCulled = false;
+    heartOrbitRing.visible = false;
+    mainGroup.add(heartOrbitRing);
+}
+
 /* ---------- 3. 精致微缩装饰物（InstancedMesh） ---------- */
 
 function createOrnaments() {
@@ -581,6 +602,12 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         garlandPoints.material.uniforms.uScatter.value = scatterProgress;
         garlandPoints.material.uniforms.uHeart.value = heartProgress;
         garlandPoints.material.uniforms.uIntro.value = introProgress;
+    }
+
+    if (heartOrbitRing) {
+        const orbitAlpha = heartProgress * (1.0 - scatterProgress);
+        heartOrbitRing.visible = orbitAlpha > 0.01;
+        heartOrbitRing.material.opacity = orbitAlpha * (0.24 + 0.06 * Math.sin(t * 2.0));
     }
 
     if (baseGroup) {

@@ -263,17 +263,20 @@ function animate() {
         const hoverFade = 1 - smootherstep((tIntro - 0.85) / 0.65);
         const hoverBob = Math.sin(tIntro * 2.1) * 0.14 * hoverFade;
 
-        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 6.50) / 1.22, 0, 1) * Math.PI);
-        const spinBoost = spinSurge * 9.2;
+        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 6.45) / 1.20, 0, 1) * Math.PI);
+        const spinBoost = spinSurge * 9.6;
 
-        const sitProgress = smootherstep((tIntro - 7.36) / 0.32);
-        const impactDt = Math.max(0, tIntro - 7.68);
-        const quakeEnv = tIntro >= 7.68 ? Math.exp(-impactDt * 11.5) : 0;
-        const quakeY = quakeEnv * Math.sin(impactDt * 38.0) * 0.24;
-        const settleScale = 1.0 - quakeEnv * Math.sin(impactDt * 24.0) * 0.10;
+        // 蓄势微抬后重力加速下砸，落地瞬间产生顿挫回弹与余震
+        const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 7.14) / 0.22, 0, 1) * Math.PI) * -0.10;
+        const sitU = THREE.MathUtils.clamp((tIntro - 7.36) / 0.28, 0, 1);
+        const sitProgress = tIntro < 7.36 ? preLift : Math.pow(sitU, 2.35);
+        const impactDt = Math.max(0, tIntro - 7.64);
+        const quakeEnv = tIntro >= 7.64 ? Math.exp(-impactDt * 9.5) : 0;
+        const quakeY = -quakeEnv * Math.sin(impactDt * 34.0) * 0.42;
+        const settleScale = 1.0 + quakeEnv * Math.sin(impactDt * 26.0) * 0.15;
 
-        bgReveal = smootherstep((tIntro - 7.68) / 1.15);
-        const finaleProgress = smootherstep((tIntro - 7.68) / 1.25);
+        bgReveal = smootherstep((tIntro - 7.64) / 1.05);
+        const finaleProgress = smootherstep((tIntro - 7.64) / 1.10);
 
         // 读取大雪花本体的实时坐标，让树体生长波前与跟拍镜头严格同步
         getIntroFlakePosition(traceProgress, _flakeLocal);
@@ -335,8 +338,9 @@ function animate() {
             _desiredCamPos.y += Math.sin(tIntro * 1.15) * 0.22 * breathFade;
             _desiredCamPos.x += Math.cos(tIntro * 0.85) * 0.16 * breathFade;
             if (quakeEnv > 0.005) {
-                _desiredCamPos.y += quakeEnv * Math.sin(impactDt * 42.0) * 0.16;
-                _desiredCamPos.x += quakeEnv * Math.cos(impactDt * 34.0) * 0.08;
+                _desiredCamPos.y -= quakeEnv * Math.sin(impactDt * 40.0) * 0.34;
+                _desiredCamPos.x += quakeEnv * Math.cos(impactDt * 32.0) * 0.14;
+                _desiredCamPos.z -= quakeEnv * Math.sin(Math.min(impactDt * 18.0, Math.PI)) * 0.42;
             }
 
             // 视线焦点：前期紧跟大雪花本体，中后期自然收拢到随树冠抬升的中轴，并在树顶特写时聚焦雪花
@@ -378,10 +382,13 @@ function animate() {
         if (tIntro >= INTRO_DURATION) {
             STATE.introPlaying = false;
             introFinished = true;
+            mainGroup.position.y = 0;
             if (!STATE.userControllingCamera) {
                 camera.position.set(0, baseY, baseZ);
                 controls.target.set(0, baseTargetY, 0);
             }
+        } else {
+            mainGroup.position.y = -quakeEnv * Math.sin(impactDt * 34.0) * 0.18;
         }
     }
 

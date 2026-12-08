@@ -763,9 +763,9 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         const activeWave = introFx && wavePhase > 0.01 && wavePhase < 0.98 && treeVisibility > 0.05;
         crownShockwave.visible = activeWave;
         if (activeWave) {
-            const s = 1.0 + wavePhase * 3.8;
+            const s = 1.0 + Math.pow(wavePhase, 0.55) * 5.2;
             crownShockwave.scale.setScalar(s);
-            crownShockwave.material.opacity = (1.0 - wavePhase) * 0.58 * treeVisibility;
+            crownShockwave.material.opacity = (1.0 - wavePhase) * 0.85 * treeVisibility;
         }
     }
     if (ambientMotes) {

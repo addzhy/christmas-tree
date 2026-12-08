@@ -152,6 +152,11 @@ function getEffectivePixelRatio() {
 }
 
 function setupEnvironment() {
+    if (CONFIG.device.isWeChat) {
+        // 微信内置浏览器跳过 HalfFloat PMREM 环境贴图，改用半球柔光补足金属/冰晶光泽
+        scene.add(new THREE.HemisphereLight(CONFIG.colors.pearlBlush, CONFIG.colors.sky?.mid || 0x160922, 0.72));
+        return;
+    }
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
@@ -625,6 +630,18 @@ function setupControls(framing) {
 function setupPostProcessing(dpr) {
     const w = window.innerWidth;
     const h = window.innerHeight;
+
+    // 微信内置浏览器彻底绕开 HalfFloatType 离屏缓冲与 UnrealBloomPass，
+    // 直接走原生抗锯齿帧缓冲渲染，彻底消除 macOS 微信特定视角下的黑框/白块闪烁
+    if (CONFIG.device.isWeChat) {
+        bloomPass = null;
+        composer = {
+            render: () => renderer.render(scene, camera),
+            setPixelRatio: () => {},
+            setSize: () => {},
+        };
+        return;
+    }
 
     // WebGL2 开启 4x MSAA + HalfFloat 渲染目标；微信内置浏览器关闭 MSAA Resolve 以防 HalfFloat 脏块过曝
     const renderTarget = new THREE.WebGLRenderTarget(

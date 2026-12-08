@@ -629,18 +629,18 @@ export function updateStar() {
 
     const t = clock.elapsedTime;
     if (starMesh) {
-        // 雪花绕自身中心优雅缓慢旋舞，折射霜光
+        // 雪花绕自身中心优雅缓慢旋舞，柔和折射霜光不过曝
         starMesh.rotation.z = t * 0.26;
         starMesh.traverse((child) => {
             if (child.isMesh && child.material?.emissiveIntensity !== undefined) {
-                child.material.emissiveIntensity = 0.78 + 0.28 * Math.sin(t * 2.0);
+                child.material.emissiveIntensity = 0.36 + 0.12 * Math.sin(t * 2.0);
             }
         });
     }
     if (starHalo) {
-        const s = 1 + 0.07 * Math.sin(t * 2.1);
+        const s = 1 + 0.06 * Math.sin(t * 2.1);
         starHalo.scale.setScalar(s);
-        starHalo.material.opacity = 0.32 + 0.14 * Math.sin(t * 2.1);
+        starHalo.material.opacity = 0.14 + 0.06 * Math.sin(t * 2.1);
         starHalo.rotation.z = -t * 0.12;
     }
     if (starFlareMat) {
@@ -652,25 +652,25 @@ function createStar() {
     const group = new THREE.Group();
     const flake = new THREE.Group();
 
-    // 晶莹冰霜水晶材质：清透珍珠白 + 淡粉/冰蓝微光折射
+    // 晶莹冰霜水晶材质：克制自发光，保证六角雪花每一根细枝清晰不糊白
     const crystalMat = new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
+        color: 0xeaf4ff,
         emissive: CONFIG.colors.pearlBlush,
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 0.38,
         metalness: 0.22,
-        roughness: 0.10,
+        roughness: 0.14,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
+        clearcoatRoughness: 0.10,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.92,
     });
 
     const coreMat = new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
+        color: 0xf4f8ff,
         emissive: CONFIG.colors.blushPink,
-        emissiveIntensity: 1.05,
-        metalness: 0.3,
-        roughness: 0.08,
+        emissiveIntensity: 0.45,
+        metalness: 0.28,
+        roughness: 0.12,
         clearcoat: 1.0,
     });
 
@@ -713,13 +713,13 @@ function createStar() {
         flake.add(armGroup);
     }
 
-    // 细六边形冰晶内环连接 6 条主棱，增强雪花精细度
+    // 细六边形冰晶内环连接 6 条主棱
     const hexRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.48, 6),
+        new THREE.RingGeometry(0.42, 0.47, 6),
         new THREE.MeshBasicMaterial({
-            color: 0xffffff,
+            color: CONFIG.colors.pearlBlush,
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.32,
             side: THREE.DoubleSide,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
@@ -728,11 +728,11 @@ function createStar() {
     flake.add(hexRing);
 
     // 雪花周围微弱冰霜星尘点缀
-    const sparkCount = 24;
+    const sparkCount = 20;
     const sparkPos = new Float32Array(sparkCount * 3);
     for (let i = 0; i < sparkCount; i++) {
         const a = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.2;
-        const r = 0.55 + Math.random() * 1.15;
+        const r = 0.65 + Math.random() * 1.15;
         sparkPos[i * 3] = Math.cos(a) * r;
         sparkPos[i * 3 + 1] = Math.sin(a) * r;
         sparkPos[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
@@ -740,10 +740,10 @@ function createStar() {
     const sparkGeo = new THREE.BufferGeometry();
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
     const sparkMat = new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.16,
+        color: CONFIG.colors.pearlBlush,
+        size: 0.12,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.40,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
     });
@@ -753,11 +753,11 @@ function createStar() {
     group.add(flake);
 
     // 柔和六角冰霜光晕环
-    const haloGeo = new THREE.RingGeometry(1.42, 1.56, 6);
+    const haloGeo = new THREE.RingGeometry(1.42, 1.54, 6);
     const haloMat = new THREE.MeshBasicMaterial({
         color: CONFIG.colors.pearlBlush,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.14,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -765,7 +765,7 @@ function createStar() {
     starHalo = new THREE.Mesh(haloGeo, haloMat);
     group.add(starHalo);
 
-    // 参考图同款：树顶光学十字星芒镜头光晕（GLSL 着色器驱动）
+    // 精致克制的光学十字星芒镜头光晕（压低中心核心亮度，只留纤细锐利星芒）
     starFlareMat = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
@@ -787,22 +787,21 @@ function createStar() {
                 vec2 p = (vUv - 0.5) * 2.0;
                 float r = length(p);
                 if (r > 1.0) discard;
-                float pulse = 0.88 + 0.12 * sin(uTime * 2.4);
-                // 锐利水平 + 垂直十字星芒 + 柔和核心光晕
-                float rayH = exp(-abs(p.y) * 24.0) * exp(-abs(p.x) * 2.2);
-                float rayV = exp(-abs(p.x) * 24.0) * exp(-abs(p.y) * 2.5);
+                float pulse = 0.90 + 0.10 * sin(uTime * 2.2);
+                float rayH = exp(-abs(p.y) * 32.0) * exp(-abs(p.x) * 2.4) * 0.58;
+                float rayV = exp(-abs(p.x) * 32.0) * exp(-abs(p.y) * 2.6) * 0.54;
                 vec2 rot = vec2(p.x * 0.707 - p.y * 0.707, p.x * 0.707 + p.y * 0.707);
-                float rayD = (exp(-abs(rot.y) * 30.0) * exp(-abs(rot.x) * 4.2) + exp(-abs(rot.x) * 30.0) * exp(-abs(rot.y) * 4.2)) * 0.45;
-                float core = exp(-r * r * 14.0) * 0.85;
+                float rayD = (exp(-abs(rot.y) * 36.0) * exp(-abs(rot.x) * 4.5) + exp(-abs(rot.x) * 36.0) * exp(-abs(rot.y) * 4.5)) * 0.22;
+                float core = exp(-r * r * 18.0) * 0.22;
                 float intensity = (rayH + rayV + rayD + core) * pulse;
-                gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.65), clamp(intensity, 0.0, 1.0));
+                gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.45), clamp(intensity, 0.0, 0.54));
             }
         `,
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
     });
-    const flareMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), starFlareMat);
+    const flareMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), starFlareMat);
     flareMesh.position.z = -0.15;
     group.add(flareMesh);
 

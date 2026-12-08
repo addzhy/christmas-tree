@@ -732,85 +732,78 @@ body {
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
 
-/* ============ 价格套餐卡片与加店长微信 ============ */
-.pricing-card {
-    padding: 14px;
-    border-radius: 16px;
-    background: linear-gradient(160deg, rgba(38, 16, 48, 0.86) 0%, rgba(18, 9, 27, 0.86) 100%);
-    border: 1px solid rgba(var(--accent-rgb), 0.28);
+/* ============ 顶部核心互动标签与中段规则说明卡 ============ */
+.feature-tags {
+    margin-top: 10px;
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
-.pricing-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-}
-
-.tier-box {
-    position: relative;
-    padding: 12px 11px;
-    border-radius: 12px;
-    background: rgba(10, 5, 16, 0.62);
-    border: 1px solid rgba(var(--accent-rgb), 0.16);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.tier-box.tier-hot {
-    border-color: rgba(var(--accent-rgb), 0.44);
-    background: rgba(255, 198, 217, 0.08);
-}
-
-.tier-tag {
-    align-self: flex-start;
-    font-size: 10px;
-    font-weight: 600;
-    padding: 2px 7px;
+.feature-tag {
+    font-size: 11px;
+    color: var(--ink);
+    padding: 4px 10px;
     border-radius: 999px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-    color: #160819;
-    margin-bottom: 2px;
+    background: rgba(var(--accent-rgb), 0.1);
+    border: 1px solid rgba(var(--accent-rgb), 0.22);
+    letter-spacing: 0.2px;
 }
 
-.tier-tag-vip {
-    background: rgba(255, 217, 125, 0.2);
-    color: #ffe299;
-    border: 1px solid rgba(255, 217, 125, 0.38);
+.guide-card {
+    padding: 15px;
+    border-radius: 16px;
+    background: rgba(24, 12, 34, 0.72);
+    border: 1px solid rgba(var(--accent-rgb), 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
 }
 
-.tier-name {
-    font-size: 13px;
+.guide-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.guide-head h2 {
+    margin: 0;
+    font-size: 13.5px;
     font-weight: 600;
     color: #fff;
 }
 
-.tier-price {
+.guide-note {
+    font-size: 11px;
+    color: rgba(var(--accent-rgb), 0.72);
+    white-space: nowrap;
+}
+
+.guide-list {
     display: flex;
-    align-items: baseline;
-    gap: 6px;
-    margin: 2px 0;
+    flex-direction: column;
+    gap: 9px;
 }
 
-.price-now {
-    font-size: 20px;
-    font-weight: 700;
+.guide-item {
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(9, 4, 15, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.guide-item strong {
+    display: block;
+    font-size: 12.5px;
     color: var(--accent);
-    letter-spacing: 0.3px;
+    margin-bottom: 4px;
 }
 
-.price-old {
-    font-size: 11px;
-    color: rgba(255, 224, 236, 0.5);
-}
-
-.tier-desc {
+.guide-item p {
     margin: 0;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 11.5px;
+    line-height: 1.58;
     color: var(--ink-dim);
 }
 
@@ -819,11 +812,11 @@ body {
     padding: 10px 16px;
     border-radius: 999px;
     border: 1px solid rgba(122, 232, 178, 0.45);
-    background: linear-gradient(135deg, rgba(46, 175, 108, 0.24), rgba(28, 130, 82, 0.28));
+    background: linear-gradient(135deg, rgba(46, 175, 108, 0.22), rgba(28, 130, 82, 0.26));
     color: #eafff4;
     font-size: 13px;
     font-weight: 600;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.4px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -835,7 +828,7 @@ body {
 .wechat-cta-btn:hover {
     transform: translateY(-1px);
     border-color: rgba(122, 232, 178, 0.8);
-    background: linear-gradient(135deg, rgba(46, 175, 108, 0.38), rgba(28, 130, 82, 0.42));
+    background: linear-gradient(135deg, rgba(46, 175, 108, 0.36), rgba(28, 130, 82, 0.4));
 }
 
 .code-label-row {

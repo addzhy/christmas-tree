@@ -8,7 +8,7 @@ export const ORDER_CONFIG = {
     requireCode: true,
     price: 9.9,
     currency: '¥',
-    brandName: 'Nocturne Starlight · 专属定制',
+    brandName: '3D 互动圣诞树',
     apiBase: 'https://christmtree-api-nbgooefdci.cn-beijing.fcapp.run',
     siteBase: 'https://addzhy.github.io/christmas-tree',
     maxPhotos: 12,

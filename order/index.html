@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>定制你的专属 3D 圣诞树 · 实时预览与解锁</title>
-    <meta name="description" content="上传照片即可实时预览专属 3D 粒子圣诞树与爱心环绕影片，兑换生成永久加密分享链接。">
+    <title>做一棵装满你们照片的 3D 圣诞树</title>
+    <meta name="description" content="手势隔空操控的 3D 粒子圣诞树：握拳聚成树、比耶变爱心、照片像电影一样环绕，支持免费上传照片实时试玩。">
     <meta name="theme-color" content="#0b0510">
     <link rel="stylesheet" href="../css/fonts.css">
-    <link rel="stylesheet" href="./style.css?v=5">
+    <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
     <div class="studio-shell">
@@ -21,67 +21,46 @@
             ></iframe>
 
             <div class="stage-top-bar">
-                <span class="brand-badge" id="brand-badge">Nocturne Starlight · 专属定制</span>
-                <span class="preview-pill">实时 3D 预览</span>
+                <span class="brand-badge" id="brand-badge">3D 互动圣诞树</span>
+                <span class="preview-pill">免费实时试玩 · 可拖拽旋转</span>
             </div>
 
             <div class="stage-mode-bar" role="group" aria-label="预览形态切换">
                 <button class="stage-mode-btn active" data-mode="TREE" type="button">圣诞树</button>
-                <button class="stage-mode-btn" data-mode="HEART" type="button">爱心影片</button>
+                <button class="stage-mode-btn" data-mode="HEART" type="button">✌️ 爱心影片</button>
                 <button class="stage-mode-btn" data-mode="SCATTER" type="button">星云</button>
             </div>
         </section>
 
-        <!-- 右侧 / 底部：客户自助定制与兑换工作台 -->
-        <aside class="studio-panel" aria-label="定制配置与兑换">
+        <!-- 右侧 / 底部：自助试玩与生成工作台 -->
+        <aside class="studio-panel" aria-label="定制配置与生成">
             <div class="panel-scroll">
                 <header class="panel-header">
-                    <span class="panel-eyebrow">BESPOKE 3D GIFT</span>
-                    <h1>定制你的专属圣诞树</h1>
-                    <p class="panel-sub">上传照片即可在左侧实时体验 3D 圣诞树与比耶爱心影片，满意后联系店长获取兑换码生成永久链接。</p>
-                </header>
-
-                <!-- 价格说明与加店长微信 -->
-                <section class="pricing-card" aria-label="定制价格说明">
-                    <div class="pricing-grid">
-                        <div class="tier-box tier-hot">
-                            <span class="tier-tag">节前特惠</span>
-                            <div class="tier-name">自助定制版</div>
-                            <div class="tier-price">
-                                <span class="price-now">¥9.9</span>
-                                <del class="price-old">原价 ¥15</del>
-                            </div>
-                            <p class="tier-desc">上传 1–12 张照片、自选标题与三色主题，秒出永久加密链接与二维码。</p>
-                        </div>
-                        <div class="tier-box">
-                            <span class="tier-tag tier-tag-vip">1对1高定</span>
-                            <div class="tier-name">私人定制版</div>
-                            <div class="tier-price">
-                                <span class="price-now">¥20</span>
-                            </div>
-                            <p class="tier-desc">支持定制圣诞树样式、专属手势玩法、粒子配色与更多细节效果。</p>
-                        </div>
+                    <h1>做一棵装满你们照片的 3D 圣诞树</h1>
+                    <p class="panel-sub">
+                        支持隔空手势互动，也可以直接用手指转着看。先免费传照片玩玩看，满意了再拿兑换码生成永久链接送给 TA。
+                    </p>
+                    <div class="feature-tags" aria-label="核心互动玩法">
+                        <span class="feature-tag">✊ 握拳聚成树</span>
+                        <span class="feature-tag">✌️ 比耶转一圈变爱心</span>
+                        <span class="feature-tag">🎞️ 照片绕爱心成影片</span>
+                        <span class="feature-tag">🤏 捏合/点照片放大</span>
                     </div>
-
-                    <button class="wechat-cta-btn" id="open-wechat-btn" type="button">
-                        <span class="wechat-dot" aria-hidden="true">💬</span>
-                        <span>点击加店长微信</span>
-                    </button>
-                </section>
+                </header>
 
                 <!-- 步骤 1：上传照片 -->
                 <section class="form-card">
                     <div class="card-head">
                         <span class="step-tag">01</span>
-                        <h2>上传回忆照片</h2>
+                        <h2>挑几张你们的照片</h2>
                         <span class="photo-counter" id="photo-counter">0 / 12</span>
                     </div>
 
                     <label class="upload-dropzone" id="dropzone">
                         <input type="file" id="photo-input" accept="image/*" multiple>
                         <div class="dropzone-icon" aria-hidden="true">✦</div>
-                        <div class="dropzone-title">点击选择或拖入照片</div>
-                        <div class="dropzone-hint">建议 6–12 张 · 支持 JPG / PNG / WebP · 照片在你的浏览器本地加密</div>
+                        <div class="dropzone-title">点这里选照片，或者直接拖进来</div>
+                        <div class="dropzone-hint">传完马上就能在旁边看到 3D 效果 · 照片只存在你手机里加密，我这边看不到原图</div>
                     </label>
 
                     <div class="thumb-grid" id="thumb-grid" hidden></div>
@@ -91,21 +70,21 @@
                 <section class="form-card">
                     <div class="card-head">
                         <span class="step-tag">02</span>
-                        <h2>专属文字与主题色</h2>
+                        <h2>写句想对 TA 说的话</h2>
                     </div>
 
                     <div class="field">
-                        <label for="input-title">主标题（显示在树顶上方）</label>
-                        <input id="input-title" type="text" maxlength="40" value="Merry Christmas" placeholder="例如：For 亲爱的你 / Merry Christmas">
+                        <label for="input-title">大标题（显示在圣诞树正上方）</label>
+                        <input id="input-title" type="text" maxlength="40" value="Merry Christmas" placeholder="比如：For 小林 / 圣诞快乐">
                     </div>
 
                     <div class="field">
-                        <label for="input-eyebrow">副标题 / 纪念短句（可选）</label>
-                        <input id="input-eyebrow" type="text" maxlength="60" value="Nocturne Starlight Edition" placeholder="例如：2026 Winter · Only For You">
+                        <label for="input-eyebrow">上面的一行小字（不想写可以清空）</label>
+                        <input id="input-eyebrow" type="text" maxlength="60" value="Nocturne Starlight Edition" placeholder="比如：2026 Winter · 送给你">
                     </div>
 
                     <div class="field">
-                        <label>选择主题配色</label>
+                        <label>挑一个喜欢的颜色</label>
                         <div class="palette-picker" id="palette-picker">
                             <button class="palette-chip active" data-palette="pink" type="button">
                                 <span class="swatch swatch-pink"></span>
@@ -123,11 +102,26 @@
                     </div>
                 </section>
 
-                <!-- 隐私与交付说明 -->
-                <section class="trust-strip">
-                    <div class="trust-item">🔒 端到端加密：照片仅在你本机加密，无人可偷窥</div>
-                    <div class="trust-item">⚡ 输码秒出链：自动生成永久专属链接与精美二维码</div>
-                    <div class="trust-item">📱 微信直开：支持手机触控、手势互动与纯净录屏</div>
+                <!-- 中段自然承接：把付费预期、标准款与定制款边界提前说清 -->
+                <section class="guide-card" aria-label="生成永久链接与定制说明">
+                    <div class="guide-head">
+                        <h2>试玩满意了？怎么拿永久链接</h2>
+                        <span class="guide-note">付费前规则先说清楚</span>
+                    </div>
+                    <div class="guide-list">
+                        <div class="guide-item">
+                            <strong>标准款（自助生成）</strong>
+                            <p>就是你现在看到的这套固定树形、默认手势和配色，传好自己的照片，加我微信付完领个兑换码，填到下面就能生成永久专属链接和二维码。</p>
+                        </div>
+                        <div class="guide-item">
+                            <strong>想改树形 / 手势 / 特效？</strong>
+                            <p>调整样式或加新玩法属于私人定制，直接加微信跟我聊想法，咱们沟通好细节再给你单独做。</p>
+                        </div>
+                    </div>
+                    <button class="wechat-cta-btn" id="open-wechat-btn" type="button">
+                        <span class="wechat-dot" aria-hidden="true">💬</span>
+                        <span>点击加店长微信（领兑换码 / 聊定制）</span>
+                    </button>
                 </section>
             </div>
 
@@ -135,19 +129,19 @@
             <footer class="panel-footer">
                 <div class="code-field" id="code-field">
                     <div class="code-label-row">
-                        <label for="input-code">专属兑换码（限次使用）</label>
-                        <button class="inline-wechat-link" id="open-wechat-inline" type="button">没有码？点击加店长微信</button>
+                        <label for="input-code">填入兑换码（生成永久专属链接）</label>
+                        <button class="inline-wechat-link" id="open-wechat-inline" type="button">还没兑换码？加微信拿一个</button>
                     </div>
-                    <input id="input-code" type="text" maxlength="24" placeholder="输入店长发给你的兑换码（如 XMAS-XXXX-XXXX）" autocomplete="off">
+                    <input id="input-code" type="text" maxlength="24" placeholder="输入兑换码，比如 XMAS-XXXX-XXXX" autocomplete="off">
                 </div>
                 <div class="price-row" id="price-row" hidden>
-                    <span class="price-label">专属定制解锁</span>
+                    <span class="price-label">专属定制</span>
                     <strong class="price-value" id="price-value"></strong>
                 </div>
                 <button class="unlock-btn" id="unlock-btn" type="button">
                     <span id="unlock-btn-text">生成我的专属圣诞树链接</span>
                 </button>
-                <p class="footer-tip" id="footer-tip">先上传至少 1 张照片，满意后再生成</p>
+                <p class="footer-tip" id="footer-tip">先传张照片试试看，点上方「✌️ 爱心影片」超好看</p>
             </footer>
         </aside>
     </div>
@@ -156,27 +150,25 @@
     <div class="modal-backdrop" id="wechat-modal" hidden>
         <div class="modal-card wechat-card" role="dialog" aria-modal="true" aria-labelledby="wechat-modal-title">
             <button class="modal-close" id="wechat-modal-close" type="button" aria-label="关闭">×</button>
-            <span class="modal-eyebrow">CONTACT DESIGNER</span>
-            <h2 id="wechat-modal-title">扫码添加店长微信</h2>
-            <p class="result-desc">获取 ¥9.9 节前特惠兑换码，或预约 ¥20 私人定制（支持定制圣诞树样式、手势玩法等）。</p>
+            <h2 id="wechat-modal-title">加我微信</h2>
+            <p class="result-desc">长按或扫码加好友，备注「圣诞树」就行。自助标准款发兑换码很快；想改树形、手势或特效也可以直接跟我聊。</p>
             <div class="wechat-qr-wrap">
                 <img id="wechat-qr-img" src="./wechat-friend.jpg" alt="店长微信好友码">
             </div>
-            <p class="wechat-tip">手机微信内可直接 <strong>长按上方二维码</strong> 识别添加好友</p>
+            <p class="wechat-tip">手机微信里直接 <strong>长按上面二维码</strong> 就能识别添加</p>
         </div>
     </div>
 
     <!-- 兑换成功前的强提醒弹窗：务必保存链接或二维码 -->
     <div class="modal-backdrop" id="save-remind-modal" hidden>
         <div class="modal-card remind-card" role="dialog" aria-modal="true" aria-labelledby="remind-modal-title">
-            <span class="modal-eyebrow">IMPORTANT NOTICE</span>
             <div class="remind-icon" aria-hidden="true">⚠️</div>
-            <h2 id="remind-modal-title">请务必保存好你的链接或二维码</h2>
+            <h2 id="remind-modal-title">做好啦！先别急着关页面</h2>
             <p class="remind-text">
-                你的专属圣诞树已经生成！为了保护隐私，<strong>解密密钥仅存在于本次生成的链接与二维码中</strong>，关闭页面后将无法再次找回。
+                为了保护你的照片隐私，<strong>解密钥匙只藏在这条链接和二维码里</strong>，关掉页面我也帮你找不回来。
             </p>
-            <p class="remind-sub">建议立即点击「复制链接」发给自己，或保存下方二维码截图。</p>
-            <button class="unlock-btn" id="remind-confirm-btn" type="button">我知道了，查看我的专属链接</button>
+            <p class="remind-sub">等下进去一定先点「复制链接」发到自己微信，或者把二维码存进相册！</p>
+            <button class="unlock-btn" id="remind-confirm-btn" type="button">记住了，去拿我的链接</button>
         </div>
     </div>
 
@@ -184,11 +176,10 @@
     <div class="modal-backdrop" id="pay-modal" hidden>
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
             <button class="modal-close" id="pay-modal-close" type="button" aria-label="关闭">×</button>
-            <span class="modal-eyebrow">SECURE CHECKOUT</span>
-            <h2 id="pay-modal-title">扫码完成支付解锁</h2>
+            <h2 id="pay-modal-title">扫码完成付款</h2>
             <div class="channel-tabs" id="channel-tabs"></div>
             <div class="qr-stage">
-                <div class="qr-box" id="pay-qr-box"><div class="qr-loading">正在创建订单…</div></div>
+                <div class="qr-box" id="pay-qr-box"><div class="qr-loading">正在准备…</div></div>
                 <p class="pay-amount-line" id="pay-amount-line" hidden></p>
                 <p class="pay-status-text" id="pay-status-text"></p>
             </div>
@@ -203,9 +194,8 @@
     <div class="modal-backdrop" id="result-modal" hidden>
         <div class="modal-card result-card" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
             <button class="modal-close" id="result-modal-close" type="button" aria-label="关闭">×</button>
-            <span class="modal-eyebrow">YOUR EXCLUSIVE GIFT IS READY</span>
-            <h2 id="result-modal-title">专属圣诞树已生成</h2>
-            <div class="save-warning-banner">⚠️ 请务必复制完整链接或保存二维码后再离开页面，丢失无法找回</div>
+            <h2 id="result-modal-title">你的专属圣诞树做好啦</h2>
+            <div class="save-warning-banner">⚠️ 离开前一定记得复制完整链接，或者保存下面二维码（丢失无法找回）</div>
 
             <div class="result-qr-wrap">
                 <div class="qr-box" id="result-qr-box"></div>
@@ -218,7 +208,7 @@
 
             <div class="result-actions">
                 <button class="ghost-btn" id="download-qr-btn" type="button">保存二维码</button>
-                <a class="unlock-btn result-open-btn" id="open-gift-btn" href="#" target="_blank" rel="noopener">立即打开体验</a>
+                <a class="unlock-btn result-open-btn" id="open-gift-btn" href="#" target="_blank" rel="noopener">立即打开看看</a>
             </div>
         </div>
     </div>
@@ -226,6 +216,6 @@
     <div class="toast" id="toast" hidden></div>
 
     <script src="./vendor/qrcode.js"></script>
-    <script type="module" src="./app.js?v=5"></script>
+    <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

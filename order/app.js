@@ -232,8 +232,8 @@ function renderThumbs() {
     });
 
     els.footerTip.textContent = state.photos.length
-        ? `已选 ${state.photos.length} 张照片，点击上方「爱心影片」即可试看环绕效果`
-        : '先上传至少 1 张照片，满意后再解锁';
+        ? `已放好 ${state.photos.length} 张照片，点上面「✌️ 爱心影片」看看环绕效果～满意再填兑换码生成`
+        : '先传张照片试试看，点上方「✌️ 爱心影片」超好看';
 }
 
 /* ---------- 浏览器本地 AES-256-GCM 加密（格式与 js/gift.js 完全一致） ---------- */
@@ -495,14 +495,14 @@ function showResultModal(finalUrl, withReminder = true) {
 async function generateDirectlyInFreeMode() {
     const code = (els.inputCode?.value || '').trim().toUpperCase();
     if (ORDER_CONFIG.requireCode && !code) {
-        showToast('请先输入店主发给你的专属兑换码', 2600);
+        showToast('需要填兑换码才能生成永久链接哦，点上面「加微信拿一个」找我领～', 3200);
         els.inputCode?.focus();
         return;
     }
 
     const prevText = els.unlockBtnText.textContent;
     els.unlockBtn.disabled = true;
-    els.unlockBtnText.textContent = '正在核销并加密生成专属链接…';
+    els.unlockBtnText.textContent = '正在加密生成专属链接…';
     try {
         const { keyToken, config, files } = await encryptAllPhotosClientSide();
         const endpoint = ORDER_CONFIG.apiBase

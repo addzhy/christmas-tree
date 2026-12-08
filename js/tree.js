@@ -195,19 +195,14 @@ function createCanopyParticles(sparkleTex) {
                 vec3 pos = mix(basePos, aScatterPos, uScatter);
 
                 // 开场动画：带有机错落扰动，紧跟大雪花高度自下而上逐簇点亮（严格保持 edge0 < edge1）
-                float yJitter = sin(aPhase * 5.7) * 0.95 + cos(aPhase * 2.3) * 0.50;
-                float reveal = 1.0 - smoothstep(uGrowY - 2.6, uGrowY + 1.4, position.y + yJitter);
+                float yJitter = sin(aPhase * 5.7) * 0.85 + cos(aPhase * 2.3) * 0.45;
+                float reveal = 1.0 - smoothstep(uGrowY - 2.2, uGrowY + 1.2, position.y + yJitter);
                 reveal = mix(reveal, 1.0, smoothstep(0.98, 1.0, uIntro));
 
-                // 1) 点亮瞬间「闪一下」脉冲：粒子刚浮现时瞬间绽放碎钻高光，再灵动收稳
-                float introActive = smoothstep(0.01, 0.06, uIntro) * (1.0 - smoothstep(0.93, 1.0, uIntro));
-                float sparkFlicker = 0.65 + 0.35 * sin(uTime * 15.0 + aPhase * 11.3);
-                float ignite = sin(reveal * 3.1415926) * pow(1.0 - reveal, 0.45) * introActive * sparkFlicker;
-
-                // 2) 大雪花本体掠过激发的 3D 邻近星芒（雪花擦过哪一簇枝叶，哪一簇就跟着亮一下）
-                float dFlake = length(position - uFlakePos);
-                float wakeSpark = exp(-dFlake * dFlake * 0.085) * uFlying * (0.55 + 0.45 * sparkFlicker);
-                float burst = clamp(ignite * 1.45 + wakeSpark * 1.15, 0.0, 2.2);
+                // 仅在刚点亮的一瞬间（reveal ≈ 0.40）清脆闪一下，随后立刻衰减归零恢复树本身柔美亮度
+                float introActive = smoothstep(0.01, 0.06, uIntro) * (1.0 - smoothstep(0.90, 1.0, uIntro));
+                float sparkFlicker = 0.70 + 0.30 * sin(uTime * 14.0 + aPhase * 11.3);
+                float burst = exp(-pow((reveal - 0.40) * 6.5, 2.0)) * introActive * sparkFlicker * (1.0 - smoothstep(0.76, 0.92, reveal));
 
                 float swirlAngle = (1.0 - reveal) * 0.42;
                 float cs = cos(swirlAngle);
@@ -233,18 +228,21 @@ function createCanopyParticles(sparkleTex) {
                 float slowGlow = 0.76 + 0.24 * sin(uTime * 1.2 + aPhase * 2.1);
                 float twinkle = mix(slowGlow, 0.58 + 0.42 * pow(fastTwinkle, 1.5), aSparkle);
 
-                float dist = max(-mvPosition.z, 1.0);
-                float introScale = reveal * (1.0 + burst * (0.90 + 0.50 * aSparkle));
-                // 手机竖屏自动放大柔焦光斑补偿远视距，保持绵密梦幻光雾质感
-                gl_PointSize = aSize * twinkle * introScale * uSizeScale * uPixelRatio * (275.0 / dist);
+                // 严防粒子贴近相机时点精灵爆成整屏白块：近距离平滑淡出 + 严格限制最大屏幕像素尺寸
+                float eyeDist = -mvPosition.z;
+                float nearFade = smoothstep(2.2, 6.5, eyeDist);
+                float dist = max(eyeDist, 3.0);
+                float introScale = reveal * (1.0 + burst * (0.55 + 0.30 * aSparkle));
+                float rawSize = aSize * twinkle * introScale * uSizeScale * uPixelRatio * (275.0 / dist);
+                gl_PointSize = clamp(rawSize, 0.0, 38.0 * uPixelRatio) * nearFade;
 
-                // 仅 15% 枝梢碎钻与点亮瞬间带细星芒，其余 85% 为纯柔焦光晕球，告别机械尖刺噪点
-                vStarWeight = clamp(smoothstep(0.72, 1.0, aSparkle) + burst * 0.55, 0.0, 1.0);
+                // 仅 15% 枝梢碎钻与点亮瞬间带细星芒，其余 85% 为纯柔焦光晕球
+                vStarWeight = clamp(smoothstep(0.72, 1.0, aSparkle) + burst * 0.65, 0.0, 1.0);
 
                 vec3 flashTint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 1.0, 1.0), aSparkle);
-                vColor = mix(aColor, flashTint * 1.32, clamp(burst * 0.68 + aSparkle * pow(fastTwinkle, 3.6) * 0.28, 0.0, 1.0));
+                vColor = mix(aColor, flashTint * 1.18, clamp(burst * 0.65 + aSparkle * pow(fastTwinkle, 3.6) * 0.28, 0.0, 1.0));
                 float revealGate = smoothstep(0.02, 0.18, reveal);
-                vAlpha = clamp((0.56 + 0.36 * twinkle) * reveal + burst * 0.45 * revealGate, 0.0, 0.95) * mix(1.0, 0.76, uScatter);
+                vAlpha = clamp((0.56 + 0.36 * twinkle) * reveal + burst * 0.32 * revealGate, 0.0, 0.92) * mix(1.0, 0.76, uScatter) * nearFade;
             }
         `,
         fragmentShader: `
@@ -291,14 +289,14 @@ function createSpiralStardustRibbon(sparkleTex) {
     // 统一使用 treeShape.js 中的螺旋外型曲线，确保大雪花飞行轨迹与圣诞树外型光丝 100% 重合
     garlandCurve = createGarlandCurve();
 
-    // 纤细柔和、随主题调色的星纱细丝（开场绘线时清晰柔亮，树冠点亮后自然融进枝叶中不割裂）
-    const tubeGeo = new THREE.TubeGeometry(garlandCurve, 360, 0.018, 6, false);
+    // 清晰优雅的星纱轨迹光丝（开场绘线时清晰柔亮，树冠点亮后仍保持可见轮廓感而不抢戏）
+    const tubeGeo = new THREE.TubeGeometry(garlandCurve, 360, 0.036, 6, false);
     garlandTotalIndices = tubeGeo.index ? tubeGeo.index.count : tubeGeo.attributes.position.count;
-    const ribbonTint = new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(CONFIG.colors.pearlBlush), 0.55);
+    const ribbonTint = new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(0xffffff), 0.58);
     const tubeMat = new THREE.MeshBasicMaterial({
         color: ribbonTint,
         transparent: true,
-        opacity: 0.20,
+        opacity: 0.72,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
     });
@@ -385,18 +383,21 @@ function createSpiralStardustRibbon(sparkleTex) {
                 reveal = mix(reveal, 1.0, smoothstep(0.96, 1.0, uIntro));
                 reveal *= smoothstep(0.0, 0.02, uIntro);
 
-                // 紧贴大雪花身后刚绘出的星尘闪一下，营造流光落笔的灵动感
-                float active = smoothstep(0.01, 0.05, uIntro) * (1.0 - smoothstep(0.95, 1.0, uIntro));
-                float headFlash = exp(-pow((uIntro - aProgress) * 24.0, 2.0)) * step(aProgress, uIntro + 0.015) * active;
+                // 紧贴大雪花身后刚绘出的星尘闪一下，随即收稳
+                float active = smoothstep(0.01, 0.05, uIntro) * (1.0 - smoothstep(0.93, 1.0, uIntro));
+                float headFlash = exp(-pow((uIntro - aProgress) * 30.0, 2.0)) * step(aProgress, uIntro + 0.012) * active;
                 float sparkle = 0.72 + 0.28 * sin(uTime * 16.0 + aProgress * 95.0);
                 vFlash = headFlash * sparkle;
 
+                float eyeDist = -mvPosition.z;
+                float nearFade = smoothstep(2.2, 6.5, eyeDist);
                 float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
-                vPulse = clamp((0.42 + 0.48 * wave) * reveal + vFlash * 0.75, 0.0, 1.35);
+                vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade;
                 vProgress = aProgress;
 
-                float dist = max(-mvPosition.z, 1.0);
-                gl_PointSize = aSize * (0.82 + 0.44 * wave + vFlash * 1.25) * reveal * uSizeScale * uPixelRatio * (245.0 / dist);
+                float dist = max(eyeDist, 3.0);
+                float rawSize = aSize * (0.88 + 0.44 * wave + vFlash * 0.75) * reveal * uSizeScale * uPixelRatio * (255.0 / dist);
+                gl_PointSize = clamp(rawSize, 0.0, 34.0 * uPixelRatio) * nearFade;
             }
         `,
         fragmentShader: `
@@ -636,9 +637,9 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         const drawCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
         garlandTube.geometry.setDrawRange(0, drawCount);
         garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
-        // 开场大雪花绘线时柔亮清晰，树冠点亮后隐退为极淡丝光，避免成品树出现生硬线框感
-        const baseAlpha = THREE.MathUtils.lerp(0.36, 0.055, introProgress);
-        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.015 * Math.sin(t * 2.0));
+        // 开场大雪花绘线时清晰明亮，树冠点亮后自然柔化为可见星纱光丝
+        const baseAlpha = THREE.MathUtils.lerp(0.76, 0.24, introProgress);
+        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.03 * Math.sin(t * 2.0));
     }
 
     if (garlandPoints) {

@@ -20,12 +20,13 @@ import {
 let starGroup = null;
 let starMesh = null;
 let starHalo = null;
+let starFlareMat = null;
 let canopyPoints = null;
+let garlandTube = null;
 let garlandPoints = null;
 let heartOrbitRing = null;
 let baseGroup = null;
-let baseRingOuter = null;
-let baseRingInner = null;
+let baseRippleMat = null;
 
 let treeVisibility = 0; // 仅在 TREE 态为 1
 let scatterProgress = 0; // 1 = SCATTER / FOCUS / HEART-BURST
@@ -224,11 +225,48 @@ function createCanopyParticles(sparkleTex) {
     mainGroup.add(canopyPoints);
 }
 
-/* ---------- 2. 飘逸星河碎钻流光带（纯粒子流，取代僵硬的粉灯链细管） ---------- */
+/* ---------- 2. 极细银白高光流光丝线 + 地面星河扩散涟漪 ---------- */
 
 function createSpiralStardustRibbon(sparkleTex) {
-    const curve = createGarlandCurve(4.6, 220, 0, 0.32);
-    const subCurve = createGarlandCurve(-3.2, 180, Math.PI * 0.85, 0.18);
+    // 从树顶一路盘旋 7.2 圈向下，再顺滑延展到冰面扩散出 1.65 圈星河涟漪
+    const pts = [];
+    const treeSteps = 260;
+    const floorSteps = 90;
+    const loops = 7.2;
+    const baseY = -CONFIG.particles.treeHeight / 2 - 0.35;
+
+    for (let i = 0; i <= treeSteps; i++) {
+        const u = i / treeSteps;
+        const t = 0.96 - u * 0.94;
+        const angle = u * Math.PI * 2 * loops;
+        const r = Math.pow(Math.max(0, 1 - t * 0.97), 1.06) * CONFIG.particles.treeRadius + 0.38;
+        const y = t * CONFIG.particles.treeHeight - CONFIG.particles.treeHeight / 2;
+        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+    }
+    const endAngle = Math.PI * 2 * loops;
+    const startFloorR = CONFIG.particles.treeRadius + 0.38;
+    for (let j = 1; j <= floorSteps; j++) {
+        const v = j / floorSteps;
+        const angle = endAngle + v * Math.PI * 2 * 1.65;
+        const r = startFloorR + v * 9.8;
+        const y = baseY - Math.sin(v * Math.PI) * 0.12;
+        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+    }
+
+    const curve = new THREE.CatmullRomCurve3(pts);
+
+    // 极细银白流光丝线（参考图同款高光细丝质感）
+    const tubeGeo = new THREE.TubeGeometry(curve, 360, 0.032, 6, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    garlandTube = new THREE.Mesh(tubeGeo, tubeMat);
+    garlandTube.frustumCulled = false;
+    mainGroup.add(garlandTube);
 
     const count = CONFIG.particles.garlandCount;
     if (!count) return;
@@ -241,12 +279,10 @@ function createSpiralStardustRibbon(sparkleTex) {
 
     for (let i = 0; i < count; i++) {
         const u = i / count;
-        const onSub = i % 3 === 0;
-        const pt = (onSub ? subCurve : curve).getPointAt(u);
-        // 宽柔飘散星带，像星纱雾气轻绕树枝，而不是一条僵硬的线
-        const spread = onSub ? 0.52 : 0.42;
+        const pt = curve.getPointAt(u);
+        const spread = u > 0.75 ? 0.55 : 0.28;
         positions[i * 3] = pt.x + (Math.random() - 0.5) * spread;
-        positions[i * 3 + 1] = pt.y + (Math.random() - 0.5) * (spread * 0.85);
+        positions[i * 3 + 1] = pt.y + (Math.random() - 0.5) * (u > 0.75 ? 0.14 : spread * 0.8);
         positions[i * 3 + 2] = pt.z + (Math.random() - 0.5) * spread;
 
         const r = 11 + Math.random() * 14;
@@ -261,8 +297,8 @@ function createSpiralStardustRibbon(sparkleTex) {
         heartPositions[i * 3 + 1] = hp.y;
         heartPositions[i * 3 + 2] = hp.z * 0.45;
 
-        progress[i] = u;
-        sizes[i] = onSub ? (0.28 + Math.random() * 0.28) : (0.34 + Math.random() * 0.34);
+        progress[i] = 1.0 - u;
+        sizes[i] = 0.26 + Math.random() * 0.34;
     }
 
     const geo = new THREE.BufferGeometry();
@@ -432,72 +468,74 @@ function createOrnaments() {
 
         for (let i = 0; i < total; i++) {
             const holder = new THREE.Object3D();
-            holder.scale.setScalar(0.28 + Math.random() * 0.32);
+            // 更精致克制的晶莹微缩水滴装饰，不抢星尘圣诞树的通透仙气
+            holder.scale.setScalar(0.19 + Math.random() * 0.22);
             holder.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
             particleSystem.push(new Particle(holder, kind.type, false, { mesh: instanced, index: i }));
         }
     });
 }
 
-/* ---------- 4. 底座星辉光环与礼盒 ---------- */
+/* ---------- 4. 冰湖极光倒影与星河涟漪底座 ---------- */
 
 function createBaseAccent() {
     baseGroup = new THREE.Group();
-    const baseY = -CONFIG.particles.treeHeight / 2 - 0.55;
+    const baseY = -CONFIG.particles.treeHeight / 2 - 0.52;
     baseGroup.position.set(0, baseY, 0);
 
-    const ringGeoOuter = new THREE.RingGeometry(4.4, 9.2, 72);
-    ringGeoOuter.rotateX(-Math.PI / 2);
-    const ringMatOuter = new THREE.MeshBasicMaterial({
-        color: CONFIG.colors.softRose,
+    // 冰湖星河同心涟漪 + 极光柔和倒影着色器
+    const planeGeo = new THREE.PlaneGeometry(42, 42);
+    planeGeo.rotateX(-Math.PI / 2);
+    baseRippleMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uOpacity: { value: 1 },
+            uColorA: { value: new THREE.Color(CONFIG.colors.pearlBlush) },
+            uColorB: { value: new THREE.Color(CONFIG.colors.sky?.nebulaA || CONFIG.colors.softRose) },
+            uColorC: { value: new THREE.Color(CONFIG.colors.sky?.nebulaB || CONFIG.colors.blushPink) },
+        },
+        vertexShader: `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform float uOpacity;
+            uniform vec3 uColorA;
+            uniform vec3 uColorB;
+            uniform vec3 uColorC;
+            varying vec2 vUv;
+
+            void main() {
+                vec2 p = (vUv - 0.5) * 2.0;
+                float r = length(p);
+                if (r > 1.0) discard;
+                float angle = atan(p.y, p.x);
+
+                // 多层细腻星河涟漪波纹
+                float ripple1 = exp(-pow((r - 0.44 - 0.015 * sin(angle * 2.0 + uTime * 0.6)) * 22.0, 2.0));
+                float ripple2 = exp(-pow((r - 0.66 - 0.018 * cos(angle * 3.0 - uTime * 0.5)) * 20.0, 2.0));
+                float ripple3 = exp(-pow((r - 0.85) * 18.0, 2.0)) * 0.65;
+                float centerGlow = pow(1.0 - r, 3.2) * 0.42;
+
+                // 冰面柔和极光倒影
+                float auroraRefl = (0.5 + 0.5 * sin(p.x * 4.5 + uTime * 0.35)) * smoothstep(0.95, 0.2, r) * 0.14;
+                vec3 col = uColorA * (centerGlow + ripple1 * 0.55 + ripple2 * 0.38 + ripple3 * 0.25);
+                col += mix(uColorB, uColorC, 0.5 + 0.5 * sin(angle + uTime * 0.25)) * (auroraRefl + ripple2 * 0.22);
+
+                float alpha = clamp(centerGlow + (ripple1 + ripple2 + ripple3) * 0.36 + auroraRefl, 0.0, 0.85) * uOpacity;
+                gl_FragColor = vec4(col, alpha);
+            }
+        `,
         transparent: true,
-        opacity: 0.18,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
-    });
-    baseRingOuter = new THREE.Mesh(ringGeoOuter, ringMatOuter);
-    baseGroup.add(baseRingOuter);
-
-    const ringGeoInner = new THREE.RingGeometry(1.5, 4.0, 72);
-    ringGeoInner.rotateX(-Math.PI / 2);
-    const ringMatInner = new THREE.MeshBasicMaterial({
-        color: CONFIG.colors.pearlBlush,
-        transparent: true,
-        opacity: 0.26,
-        side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
-        depthWrite: false,
     });
-    baseRingInner = new THREE.Mesh(ringGeoInner, ringMatInner);
-    baseRingInner.position.y = 0.02;
-    baseGroup.add(baseRingInner);
-
-    const boxMat = new THREE.MeshStandardMaterial({
-        color: CONFIG.colors.pearlBlush,
-        roughness: 0.35,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 1,
-    });
-    const ribbonMat = new THREE.MeshStandardMaterial({
-        color: CONFIG.colors.softRose,
-        roughness: 0.22,
-        metalness: 0.85,
-        emissive: 0x3b1222,
-        emissiveIntensity: 0.32,
-        transparent: true,
-        opacity: 1,
-    });
-
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 1.5), boxMat);
-    box.position.y = 0.625;
-    const ribbonA = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.29, 0.22), ribbonMat);
-    ribbonA.position.y = 0.625;
-    const ribbonB = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.29, 1.56), ribbonMat);
-    ribbonB.position.y = 0.625;
-
-    baseGroup.add(box, ribbonA, ribbonB);
+    const rippleMesh = new THREE.Mesh(planeGeo, baseRippleMat);
+    baseGroup.add(rippleMesh);
     mainGroup.add(baseGroup);
 }
 
@@ -528,6 +566,12 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         canopyPoints.material.uniforms.uIntro.value = introProgress;
     }
 
+    if (garlandTube) {
+        garlandTube.visible = treeVisibility > 0.01 && introProgress > 0.12;
+        const introEase = THREE.MathUtils.smoothstep(introProgress, 0.15, 0.95);
+        garlandTube.material.opacity = treeVisibility * (0.68 + 0.12 * Math.sin(t * 2.0)) * introEase;
+    }
+
     if (garlandPoints) {
         garlandPoints.material.uniforms.uTime.value = t;
         garlandPoints.material.uniforms.uScatter.value = scatterProgress;
@@ -541,18 +585,11 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         heartOrbitRing.material.opacity = orbitAlpha * (0.24 + 0.06 * Math.sin(t * 2.0));
     }
 
-    if (baseGroup) {
+    if (baseGroup && baseRippleMat) {
         baseGroup.visible = treeVisibility > 0.01;
         const baseGate = THREE.MathUtils.smoothstep(introProgress, 0.0, 0.35);
-        baseRingOuter.material.opacity = treeVisibility * (0.16 + 0.04 * Math.sin(t * 1.6)) * baseGate;
-        baseRingInner.material.opacity = treeVisibility * (0.24 + 0.06 * Math.cos(t * 2.0)) * baseGate;
-        const pulse = 1 + 0.03 * Math.sin(t * 1.5);
-        baseRingOuter.scale.set(pulse, 1, pulse);
-        baseGroup.traverse((child) => {
-            if (child.isMesh && child !== baseRingOuter && child !== baseRingInner) {
-                child.material.opacity = treeVisibility * baseGate;
-            }
-        });
+        baseRippleMat.uniforms.uTime.value = t;
+        baseRippleMat.uniforms.uOpacity.value = treeVisibility * baseGate;
     }
 
     if (starGroup) {
@@ -605,6 +642,9 @@ export function updateStar() {
         starHalo.scale.setScalar(s);
         starHalo.material.opacity = 0.32 + 0.14 * Math.sin(t * 2.1);
         starHalo.rotation.z = -t * 0.12;
+    }
+    if (starFlareMat) {
+        starFlareMat.uniforms.uTime.value = t;
     }
 }
 
@@ -724,6 +764,47 @@ function createStar() {
     });
     starHalo = new THREE.Mesh(haloGeo, haloMat);
     group.add(starHalo);
+
+    // 参考图同款：树顶光学十字星芒镜头光晕（GLSL 着色器驱动）
+    starFlareMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uColor: { value: new THREE.Color(CONFIG.colors.pearlBlush) },
+        },
+        vertexShader: `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uColor;
+            varying vec2 vUv;
+
+            void main() {
+                vec2 p = (vUv - 0.5) * 2.0;
+                float r = length(p);
+                if (r > 1.0) discard;
+                float pulse = 0.88 + 0.12 * sin(uTime * 2.4);
+                // 锐利水平 + 垂直十字星芒 + 柔和核心光晕
+                float rayH = exp(-abs(p.y) * 24.0) * exp(-abs(p.x) * 2.2);
+                float rayV = exp(-abs(p.x) * 24.0) * exp(-abs(p.y) * 2.5);
+                vec2 rot = vec2(p.x * 0.707 - p.y * 0.707, p.x * 0.707 + p.y * 0.707);
+                float rayD = (exp(-abs(rot.y) * 30.0) * exp(-abs(rot.x) * 4.2) + exp(-abs(rot.x) * 30.0) * exp(-abs(rot.y) * 4.2)) * 0.45;
+                float core = exp(-r * r * 14.0) * 0.85;
+                float intensity = (rayH + rayV + rayD + core) * pulse;
+                gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.65), clamp(intensity, 0.0, 1.0));
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+    });
+    const flareMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), starFlareMat);
+    flareMesh.position.z = -0.15;
+    group.add(flareMesh);
 
     group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.15, 0);
     return group;

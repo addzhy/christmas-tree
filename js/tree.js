@@ -112,15 +112,15 @@ function createCanopyParticles(sparkleTex) {
         colors[i * 3 + 1] = tmpColor.g;
         colors[i * 3 + 2] = tmpColor.b;
 
-        // 蓬松柔光微粒尺寸：既有纤细星砂，又有晶莹枝梢光点，饱满而不结块
+        // 蓬松柔光微粒尺寸：内部体量粒子更饱满柔和，枝梢点缀精致碎钻光点
         if (isDiamondSpark) {
             sizes[i] = 0.56 + Math.random() * 0.34;
         } else if (p.isCore) {
-            sizes[i] = 0.42 + Math.random() * 0.36;
+            sizes[i] = 0.54 + Math.random() * 0.42;
         } else if (p.layer === 2) {
             sizes[i] = 0.34 + Math.random() * 0.34;
         } else {
-            sizes[i] = 0.28 + Math.random() * 0.30;
+            sizes[i] = 0.30 + Math.random() * 0.32;
         }
 
         phases[i] = Math.random() * Math.PI * 2;
@@ -583,7 +583,7 @@ function makeInstancedMesh(geometry, material, count) {
     return registerInstancedMesh(mesh);
 }
 
-/* ---------- 5. 树顶粉钻星冠 ---------- */
+/* ---------- 5. 树顶晶莹冰霜雪花冠 ---------- */
 
 export function updateStar() {
     if (!starGroup || !starGroup.visible) return;
@@ -592,57 +592,132 @@ export function updateStar() {
 
     const t = clock.elapsedTime;
     if (starMesh) {
-        starMesh.material.emissiveIntensity = 0.92 + 0.25 * Math.sin(t * 1.8);
+        // 雪花绕自身中心优雅缓慢旋舞，折射霜光
+        starMesh.rotation.z = t * 0.26;
+        starMesh.traverse((child) => {
+            if (child.isMesh && child.material?.emissiveIntensity !== undefined) {
+                child.material.emissiveIntensity = 0.78 + 0.28 * Math.sin(t * 2.0);
+            }
+        });
     }
     if (starHalo) {
-        const s = 1 + 0.06 * Math.sin(t * 2.2);
+        const s = 1 + 0.07 * Math.sin(t * 2.1);
         starHalo.scale.setScalar(s);
-        starHalo.material.opacity = 0.38 + 0.15 * Math.sin(t * 2.2);
+        starHalo.material.opacity = 0.32 + 0.14 * Math.sin(t * 2.1);
+        starHalo.rotation.z = -t * 0.12;
     }
 }
 
 function createStar() {
     const group = new THREE.Group();
-    const shape = new THREE.Shape();
-    const points = 5;
-    const outerRadius = 1.18;
-    const innerRadius = 0.50;
+    const flake = new THREE.Group();
 
-    for (let i = 0; i < points * 2; i++) {
-        const angle = (i * Math.PI) / points + Math.PI / 2;
-        const r = i % 2 === 0 ? outerRadius : innerRadius;
-        const x = Math.cos(angle) * r;
-        const y = Math.sin(angle) * r;
-        if (i === 0) shape.moveTo(x, y);
-        else shape.lineTo(x, y);
-    }
-    shape.closePath();
-
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.26,
-        bevelEnabled: true,
-        bevelThickness: 0.11,
-        bevelSize: 0.08,
-        bevelSegments: 2,
-    });
-    geometry.center();
-
-    const material = new THREE.MeshStandardMaterial({
-        color: CONFIG.colors.pearlBlush,
-        emissive: CONFIG.colors.softRose,
-        emissiveIntensity: 0.92,
-        metalness: 0.9,
-        roughness: 0.14,
-    });
-
-    starMesh = new THREE.Mesh(geometry, material);
-    group.add(starMesh);
-
-    const haloGeo = new THREE.RingGeometry(1.38, 1.48, 56);
-    const haloMat = new THREE.MeshBasicMaterial({
-        color: CONFIG.colors.blushPink,
+    // 晶莹冰霜水晶材质：清透珍珠白 + 淡粉/冰蓝微光折射
+    const crystalMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        emissive: CONFIG.colors.pearlBlush,
+        emissiveIntensity: 0.85,
+        metalness: 0.22,
+        roughness: 0.10,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.94,
+    });
+
+    const coreMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        emissive: CONFIG.colors.blushPink,
+        emissiveIntensity: 1.05,
+        metalness: 0.3,
+        roughness: 0.08,
+        clearcoat: 1.0,
+    });
+
+    // 中心六角冰晶核
+    const centerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.30, 0), coreMat);
+    centerCore.scale.set(1, 1, 0.55);
+    flake.add(centerCore);
+
+    // 6 条对称主雪花冰棱 + 每条主棱上两对 V 形细羽分叉 + 棱尖小冰晶
+    const armGeo = new THREE.CylinderGeometry(0.022, 0.062, 1.38, 6);
+    const branchGeoBig = new THREE.CylinderGeometry(0.014, 0.036, 0.52, 5);
+    const branchGeoSmall = new THREE.CylinderGeometry(0.012, 0.028, 0.34, 5);
+    const tipGemGeo = new THREE.OctahedronGeometry(0.11, 0);
+
+    for (let i = 0; i < 6; i++) {
+        const armGroup = new THREE.Group();
+        armGroup.rotation.z = (i * Math.PI) / 3;
+
+        const mainArm = new THREE.Mesh(armGeo, crystalMat);
+        mainArm.position.y = 0.69;
+        armGroup.add(mainArm);
+
+        [-1, 1].forEach((side) => {
+            const b1 = new THREE.Mesh(branchGeoBig, crystalMat);
+            b1.position.set(side * 0.19, 0.68, 0);
+            b1.rotation.z = -side * (Math.PI / 3.2);
+            armGroup.add(b1);
+
+            const b2 = new THREE.Mesh(branchGeoSmall, crystalMat);
+            b2.position.set(side * 0.13, 1.04, 0);
+            b2.rotation.z = -side * (Math.PI / 3.2);
+            armGroup.add(b2);
+        });
+
+        const tipGem = new THREE.Mesh(tipGemGeo, coreMat);
+        tipGem.position.y = 1.38;
+        tipGem.scale.set(0.8, 1.2, 0.5);
+        armGroup.add(tipGem);
+
+        flake.add(armGroup);
+    }
+
+    // 细六边形冰晶内环连接 6 条主棱，增强雪花精细度
+    const hexRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.48, 6),
+        new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.72,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        })
+    );
+    flake.add(hexRing);
+
+    // 雪花周围微弱冰霜星尘点缀
+    const sparkCount = 24;
+    const sparkPos = new Float32Array(sparkCount * 3);
+    for (let i = 0; i < sparkCount; i++) {
+        const a = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.2;
+        const r = 0.55 + Math.random() * 1.15;
+        sparkPos[i * 3] = Math.cos(a) * r;
+        sparkPos[i * 3 + 1] = Math.sin(a) * r;
+        sparkPos[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
+    }
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    const sparkMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    flake.add(new THREE.Points(sparkGeo, sparkMat));
+
+    starMesh = flake;
+    group.add(flake);
+
+    // 柔和六角冰霜光晕环
+    const haloGeo = new THREE.RingGeometry(1.42, 1.56, 6);
+    const haloMat = new THREE.MeshBasicMaterial({
+        color: CONFIG.colors.pearlBlush,
+        transparent: true,
+        opacity: 0.34,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -650,7 +725,7 @@ function createStar() {
     starHalo = new THREE.Mesh(haloGeo, haloMat);
     group.add(starHalo);
 
-    group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.05, 0);
+    group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.15, 0);
     return group;
 }
 

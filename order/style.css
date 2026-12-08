@@ -732,6 +732,199 @@ body {
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
 
+/* ============ 价格套餐卡片与加店长微信 ============ */
+.pricing-card {
+    padding: 14px;
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(38, 16, 48, 0.86) 0%, rgba(18, 9, 27, 0.86) 100%);
+    border: 1px solid rgba(var(--accent-rgb), 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.tier-box {
+    position: relative;
+    padding: 12px 11px;
+    border-radius: 12px;
+    background: rgba(10, 5, 16, 0.62);
+    border: 1px solid rgba(var(--accent-rgb), 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tier-box.tier-hot {
+    border-color: rgba(var(--accent-rgb), 0.44);
+    background: rgba(255, 198, 217, 0.08);
+}
+
+.tier-tag {
+    align-self: flex-start;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    color: #160819;
+    margin-bottom: 2px;
+}
+
+.tier-tag-vip {
+    background: rgba(255, 217, 125, 0.2);
+    color: #ffe299;
+    border: 1px solid rgba(255, 217, 125, 0.38);
+}
+
+.tier-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.tier-price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 2px 0;
+}
+
+.price-now {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.3px;
+}
+
+.price-old {
+    font-size: 11px;
+    color: rgba(255, 224, 236, 0.5);
+}
+
+.tier-desc {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-dim);
+}
+
+.wechat-cta-btn {
+    width: 100%;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(122, 232, 178, 0.45);
+    background: linear-gradient(135deg, rgba(46, 175, 108, 0.24), rgba(28, 130, 82, 0.28));
+    color: #eafff4;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: transform 0.16s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.wechat-cta-btn:hover {
+    transform: translateY(-1px);
+    border-color: rgba(122, 232, 178, 0.8);
+    background: linear-gradient(135deg, rgba(46, 175, 108, 0.38), rgba(28, 130, 82, 0.42));
+}
+
+.code-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.inline-wechat-link {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: #8df0be;
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.inline-wechat-link:hover {
+    color: #ffffff;
+}
+
+/* ============ 店长微信好友码弹窗 ============ */
+.wechat-qr-wrap {
+    margin: 12px auto 10px;
+    width: 248px;
+    max-width: 100%;
+    padding: 10px;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.wechat-qr-wrap img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+}
+
+.wechat-tip {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-dim);
+}
+
+.wechat-tip strong {
+    color: var(--accent);
+}
+
+/* ============ 兑换保存强提醒弹窗与警示横幅 ============ */
+.remind-icon {
+    font-size: 34px;
+    line-height: 1;
+    margin: 6px 0 10px;
+}
+
+.remind-text {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink);
+}
+
+.remind-text strong {
+    color: #ffe299;
+}
+
+.remind-sub {
+    margin: 0 0 18px;
+    font-size: 12px;
+    color: var(--ink-dim);
+    line-height: 1.55;
+}
+
+.save-warning-banner {
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(255, 206, 102, 0.14);
+    border: 1px solid rgba(255, 206, 102, 0.42);
+    color: #ffe6a8;
+    font-size: 11.5px;
+    line-height: 1.5;
+    font-weight: 500;
+}
+
 /* ============ 手机端 / 微信竖屏自适应 ============ */
 @media (max-width: 900px) {
     html,

@@ -43,7 +43,15 @@ const els = {
     payStatusText: document.getElementById('pay-status-text'),
     mockPayBtn: document.getElementById('mock-pay-btn'),
     directPayLink: document.getElementById('direct-pay-link'),
+    openWechatBtn: document.getElementById('open-wechat-btn'),
+    openWechatInline: document.getElementById('open-wechat-inline'),
+    wechatModal: document.getElementById('wechat-modal'),
+    wechatModalClose: document.getElementById('wechat-modal-close'),
+    wechatQrImg: document.getElementById('wechat-qr-img'),
+    saveRemindModal: document.getElementById('save-remind-modal'),
+    remindConfirmBtn: document.getElementById('remind-confirm-btn'),
     resultModal: document.getElementById('result-modal'),
+    resultModalClose: document.getElementById('result-modal-close'),
     resultQrBox: document.getElementById('result-qr-box'),
     resultLinkInput: document.getElementById('result-link-input'),
     copyLinkBtn: document.getElementById('copy-link-btn'),
@@ -469,11 +477,18 @@ async function fulfillPaidOrder(orderId, uploadToken) {
     }
 }
 
-function showResultModal(finalUrl) {
+let pendingFinalUrl = '';
+
+function showResultModal(finalUrl, withReminder = true) {
+    pendingFinalUrl = finalUrl;
     els.resultLinkInput.value = finalUrl;
     els.openGiftBtn.href = finalUrl;
     renderQrCode(els.resultQrBox, finalUrl);
-    els.resultModal.hidden = false;
+    if (withReminder && els.saveRemindModal) {
+        els.saveRemindModal.hidden = false;
+    } else {
+        els.resultModal.hidden = false;
+    }
 }
 
 /** 核销兑换码并生成真实专属加密链接（每码严格限次，用完即失效）。 */
@@ -599,6 +614,31 @@ function bindEvents() {
         } finally {
             els.mockPayBtn.disabled = false;
         }
+    });
+
+    const openWechatModal = () => {
+        if (els.wechatModal) els.wechatModal.hidden = false;
+    };
+    els.openWechatBtn?.addEventListener('click', openWechatModal);
+    els.openWechatInline?.addEventListener('click', openWechatModal);
+    els.wechatModalClose?.addEventListener('click', () => {
+        if (els.wechatModal) els.wechatModal.hidden = true;
+    });
+    els.wechatModal?.addEventListener('click', (e) => {
+        if (e.target === els.wechatModal) els.wechatModal.hidden = true;
+    });
+    els.wechatQrImg?.addEventListener('error', () => {
+        const wrap = els.wechatQrImg.parentElement;
+        if (wrap) wrap.innerHTML = '<div class="qr-loading" style="padding:28px 8px">请将店长微信好友码放到<br><code>order/wechat-friend.jpg</code></div>';
+    });
+
+    els.remindConfirmBtn?.addEventListener('click', () => {
+        if (els.saveRemindModal) els.saveRemindModal.hidden = true;
+        if (pendingFinalUrl && els.resultModal) els.resultModal.hidden = false;
+    });
+
+    els.resultModalClose?.addEventListener('click', () => {
+        if (els.resultModal) els.resultModal.hidden = true;
     });
 
     els.copyLinkBtn.addEventListener('click', async () => {

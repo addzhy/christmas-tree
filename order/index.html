@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>定制你的专属 3D 圣诞树 · 实时预览与解锁</title>
-    <meta name="description" content="上传照片即可实时预览专属 3D 粒子圣诞树与爱心环绕影片，解锁生成永久加密分享链接。">
+    <meta name="description" content="上传照片即可实时预览专属 3D 粒子圣诞树与爱心环绕影片，兑换生成永久加密分享链接。">
     <meta name="theme-color" content="#0b0510">
     <link rel="stylesheet" href="../css/fonts.css">
-    <link rel="stylesheet" href="./style.css?v=4">
+    <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
     <div class="studio-shell">
@@ -32,14 +32,42 @@
             </div>
         </section>
 
-        <!-- 右侧 / 底部：客户自助定制与付费解锁工作台 -->
-        <aside class="studio-panel" aria-label="定制配置与解锁">
+        <!-- 右侧 / 底部：客户自助定制与兑换工作台 -->
+        <aside class="studio-panel" aria-label="定制配置与兑换">
             <div class="panel-scroll">
                 <header class="panel-header">
                     <span class="panel-eyebrow">BESPOKE 3D GIFT</span>
                     <h1>定制你的专属圣诞树</h1>
-                    <p class="panel-sub">上传照片即可在左侧实时体验 3D 圣诞树与比耶爱心影片，满意后一键解锁永久专属链接。</p>
+                    <p class="panel-sub">上传照片即可在左侧实时体验 3D 圣诞树与比耶爱心影片，满意后联系店长获取兑换码生成永久链接。</p>
                 </header>
+
+                <!-- 价格说明与加店长微信 -->
+                <section class="pricing-card" aria-label="定制价格说明">
+                    <div class="pricing-grid">
+                        <div class="tier-box tier-hot">
+                            <span class="tier-tag">节前特惠</span>
+                            <div class="tier-name">自助定制版</div>
+                            <div class="tier-price">
+                                <span class="price-now">¥9.9</span>
+                                <del class="price-old">原价 ¥15</del>
+                            </div>
+                            <p class="tier-desc">上传 1–12 张照片、自选标题与三色主题，秒出永久加密链接与二维码。</p>
+                        </div>
+                        <div class="tier-box">
+                            <span class="tier-tag tier-tag-vip">1对1高定</span>
+                            <div class="tier-name">私人定制版</div>
+                            <div class="tier-price">
+                                <span class="price-now">¥20</span>
+                            </div>
+                            <p class="tier-desc">支持定制圣诞树样式、专属手势玩法、粒子配色与更多细节效果。</p>
+                        </div>
+                    </div>
+
+                    <button class="wechat-cta-btn" id="open-wechat-btn" type="button">
+                        <span class="wechat-dot" aria-hidden="true">💬</span>
+                        <span>点击加店长微信</span>
+                    </button>
+                </section>
 
                 <!-- 步骤 1：上传照片 -->
                 <section class="form-card">
@@ -98,16 +126,19 @@
                 <!-- 隐私与交付说明 -->
                 <section class="trust-strip">
                     <div class="trust-item">🔒 端到端加密：照片仅在你本机加密，无人可偷窥</div>
-                    <div class="trust-item">⚡ 付款秒出链：自动生成专属链接与精美二维码</div>
+                    <div class="trust-item">⚡ 输码秒出链：自动生成永久专属链接与精美二维码</div>
                     <div class="trust-item">📱 微信直开：支持手机触控、手势互动与纯净录屏</div>
                 </section>
             </div>
 
-            <!-- 底部吸底解锁操作栏 -->
+            <!-- 底部吸底兑换操作栏 -->
             <footer class="panel-footer">
                 <div class="code-field" id="code-field">
-                    <label for="input-code">专属兑换码（限次使用）</label>
-                    <input id="input-code" type="text" maxlength="24" placeholder="输入店主发给你的兑换码（如 XMAS-XXXX-XXXX）" autocomplete="off">
+                    <div class="code-label-row">
+                        <label for="input-code">专属兑换码（限次使用）</label>
+                        <button class="inline-wechat-link" id="open-wechat-inline" type="button">没有码？点击加店长微信</button>
+                    </div>
+                    <input id="input-code" type="text" maxlength="24" placeholder="输入店长发给你的兑换码（如 XMAS-XXXX-XXXX）" autocomplete="off">
                 </div>
                 <div class="price-row" id="price-row" hidden>
                     <span class="price-label">专属定制解锁</span>
@@ -121,23 +152,46 @@
         </aside>
     </div>
 
-    <!-- 支付弹窗 -->
+    <!-- 店长微信好友码弹窗 -->
+    <div class="modal-backdrop" id="wechat-modal" hidden>
+        <div class="modal-card wechat-card" role="dialog" aria-modal="true" aria-labelledby="wechat-modal-title">
+            <button class="modal-close" id="wechat-modal-close" type="button" aria-label="关闭">×</button>
+            <span class="modal-eyebrow">CONTACT DESIGNER</span>
+            <h2 id="wechat-modal-title">扫码添加店长微信</h2>
+            <p class="result-desc">获取 ¥9.9 节前特惠兑换码，或预约 ¥20 私人定制（支持定制圣诞树样式、手势玩法等）。</p>
+            <div class="wechat-qr-wrap">
+                <img id="wechat-qr-img" src="./wechat-friend.jpg" alt="店长微信好友码">
+            </div>
+            <p class="wechat-tip">手机微信内可直接 <strong>长按上方二维码</strong> 识别添加好友</p>
+        </div>
+    </div>
+
+    <!-- 兑换成功前的强提醒弹窗：务必保存链接或二维码 -->
+    <div class="modal-backdrop" id="save-remind-modal" hidden>
+        <div class="modal-card remind-card" role="dialog" aria-modal="true" aria-labelledby="remind-modal-title">
+            <span class="modal-eyebrow">IMPORTANT NOTICE</span>
+            <div class="remind-icon" aria-hidden="true">⚠️</div>
+            <h2 id="remind-modal-title">请务必保存好你的链接或二维码</h2>
+            <p class="remind-text">
+                你的专属圣诞树已经生成！为了保护隐私，<strong>解密密钥仅存在于本次生成的链接与二维码中</strong>，关闭页面后将无法再次找回。
+            </p>
+            <p class="remind-sub">建议立即点击「复制链接」发给自己，或保存下方二维码截图。</p>
+            <button class="unlock-btn" id="remind-confirm-btn" type="button">我知道了，查看我的专属链接</button>
+        </div>
+    </div>
+
+    <!-- 支付弹窗（保留兼容） -->
     <div class="modal-backdrop" id="pay-modal" hidden>
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
             <button class="modal-close" id="pay-modal-close" type="button" aria-label="关闭">×</button>
             <span class="modal-eyebrow">SECURE CHECKOUT</span>
             <h2 id="pay-modal-title">扫码完成支付解锁</h2>
-
             <div class="channel-tabs" id="channel-tabs"></div>
-
             <div class="qr-stage">
-                <div class="qr-box" id="pay-qr-box">
-                    <div class="qr-loading">正在创建订单…</div>
-                </div>
+                <div class="qr-box" id="pay-qr-box"><div class="qr-loading">正在创建订单…</div></div>
                 <p class="pay-amount-line" id="pay-amount-line" hidden></p>
-                <p class="pay-status-text" id="pay-status-text">请使用微信或支付宝扫描上方二维码</p>
+                <p class="pay-status-text" id="pay-status-text"></p>
             </div>
-
             <div class="pay-actions">
                 <button class="ghost-btn" id="mock-pay-btn" type="button" hidden>模拟支付成功（本地调试）</button>
                 <a class="primary-link-btn" id="direct-pay-link" href="#" target="_blank" rel="noopener" hidden>跳转支付页面</a>
@@ -148,9 +202,10 @@
     <!-- 交付成功弹窗（永久专属链接 + 二维码） -->
     <div class="modal-backdrop" id="result-modal" hidden>
         <div class="modal-card result-card" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+            <button class="modal-close" id="result-modal-close" type="button" aria-label="关闭">×</button>
             <span class="modal-eyebrow">YOUR EXCLUSIVE GIFT IS READY</span>
             <h2 id="result-modal-title">专属圣诞树已生成</h2>
-            <p class="result-desc">请务必保存完整链接或下方二维码（链接中的密钥仅存放在你的设备中，切勿截断）。</p>
+            <div class="save-warning-banner">⚠️ 请务必复制完整链接或保存二维码后再离开页面，丢失无法找回</div>
 
             <div class="result-qr-wrap">
                 <div class="qr-box" id="result-qr-box"></div>
@@ -171,6 +226,6 @@
     <div class="toast" id="toast" hidden></div>
 
     <script src="./vendor/qrcode.js"></script>
-    <script type="module" src="./app.js?v=4"></script>
+    <script type="module" src="./app.js?v=5"></script>
 </body>
 </html>

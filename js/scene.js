@@ -102,7 +102,7 @@ export function initScene() {
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(CONFIG.colors.bg);
-    scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.0085);
+    scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.0045);
 
     camera = new THREE.PerspectiveCamera(
         framing.fov,
@@ -256,19 +256,19 @@ function setupSkyBackdrop() {
                 float veilB = 0.72 + 0.28 * cos(az * 5.0 - sin(d.y * 4.0 - uTime * 0.18) * 1.5 - uTime * 0.22);
 
                 float mask = smoothstep(0.05, 0.24, d.y) * (1.0 - smoothstep(0.66, 0.92, d.y));
-                col += uNebulaA * bandA * veilA * mask * 0.34;
-                col += uNebulaB * bandB * veilB * mask * 0.28;
+                col += uNebulaA * bandA * veilA * mask * 0.15;
+                col += uNebulaB * bandB * veilB * mask * 0.12;
 
-                // 远景薄雾柔化山影（整数倍率无接缝 + 宽羽化过渡，避免生硬贴纸剪影感）
+                // 远景微光暗夜轮廓（极克制，保留黑丝绒夜空深邃感）
                 float ridge = 0.012
-                    + 0.036 * pow(max(0.0, sin(az * 3.0 + 0.6)), 2.0)
-                    + 0.020 * pow(max(0.0, sin(az * 6.0 - 1.2)), 2.0);
-                float mountainMask = 1.0 - smoothstep(ridge - 0.032, ridge + 0.032, d.y);
-                col = mix(col, mix(uZenith, uHorizon, 0.42), mountainMask * 0.36 * smoothstep(-0.18, 0.04, d.y));
+                    + 0.030 * pow(max(0.0, sin(az * 3.0 + 0.6)), 2.0)
+                    + 0.016 * pow(max(0.0, sin(az * 6.0 - 1.2)), 2.0);
+                float mountainMask = 1.0 - smoothstep(ridge - 0.036, ridge + 0.036, d.y);
+                col = mix(col, uZenith, mountainMask * 0.26 * smoothstep(-0.18, 0.04, d.y));
 
-                // 地平线雪夜冰雾柔光
-                float horizonGlow = exp(-pow((d.y - 0.01) * 4.2, 2.0));
-                col += mix(uNebulaA, vec3(0.75, 0.88, 1.0), 0.55) * horizonGlow * 0.14;
+                // 地平线极微暗夜微光
+                float horizonGlow = exp(-pow((d.y - 0.01) * 4.5, 2.0));
+                col += uNebulaA * horizonGlow * 0.07;
 
                 gl_FragColor = vec4(col, 1.0);
             }

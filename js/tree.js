@@ -24,6 +24,14 @@ const _tmpFlakeTan = new THREE.Vector3();
 let starGroup = null;
 let starMesh = null;
 let starFlying = false;
+let crownRingGroup = null;
+let crownRingMat = null;
+let crownRingOuterMat = null;
+let crownOrbitDots = null;
+let crownShockwave = null;
+let ambientMotes = null;
+let velvetCore = null;
+let velvetCoreMat = null;
 let canopyPoints = null;
 let garlandCurve = null;
 let garlandTube = null;
@@ -40,11 +48,13 @@ let heartProgress = 0;   // 1 = HEART（散开后聚拢）
 export function createTree() {
     const sparkleTex = createSparkleTexture();
 
+    createVelvetCore();
     createCanopyParticles(sparkleTex);
     createSpiralStardustRibbon(sparkleTex);
     createHeartOrbitHalo();
     createOrnaments();
     createBaseAccent();
+    createAmbientMotes(sparkleTex);
 
     starGroup = createStar();
     mainGroup.add(starGroup);
@@ -563,8 +573,8 @@ function createOrnaments() {
 
         for (let i = 0; i < total; i++) {
             const holder = new THREE.Object3D();
-            // 更精致克制的晶莹微缩水滴装饰，不抢星尘圣诞树的通透仙气
-            holder.scale.setScalar(0.19 + Math.random() * 0.22);
+            // 找回高级珠宝雕塑感：适度饱满的玫瑰金球与水晶八面体，与黑丝绒内芯形成精致光泽对比
+            holder.scale.setScalar(0.24 + Math.random() * 0.24);
             holder.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
             particleSystem.push(new Particle(holder, kind.type, false, { mesh: instanced, index: i }));
         }
@@ -659,6 +669,14 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     const isFlying = Boolean(introFx && introFx.isFlying);
     const hoverBob = introFx ? (introFx.hoverBob || 0) : 0;
     const settleScale = introFx ? (introFx.settleScale || 1) : 1;
+    const finaleProgress = introFx ? (introFx.finaleProgress ?? 0) : 1;
+
+    if (velvetCore && velvetCoreMat) {
+        const coreAlpha = treeVisibility * THREE.MathUtils.smoothstep(introProgress, 0.05, 0.92);
+        velvetCore.visible = coreAlpha > 0.01;
+        velvetCoreMat.uniforms.uGrowY.value = growY;
+        velvetCoreMat.uniforms.uOpacity.value = coreAlpha;
+    }
 
     if (canopyPoints) {
         const flyingNow = isFlying && mode === 'TREE' && traceProgress > 0.005;
@@ -728,6 +746,38 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         const curScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(9.0, dt));
         starGroup.scale.setScalar(Math.max(0.001, curScale));
         starGroup.visible = curScale > 0.02;
+    }
+
+    // 出场动画结束常驻特效：树尖皇冠双环 + 落位礼赞光波 + 树身缓缓升空的微星尘
+    const finaleVis = treeVisibility * finaleProgress;
+    if (crownRingGroup) {
+        crownRingGroup.visible = finaleVis > 0.01;
+        if (crownRingGroup.visible) {
+            const ringScale = THREE.MathUtils.lerp(0.68, 1.0, finaleProgress);
+            crownRingGroup.scale.setScalar(ringScale);
+            if (crownRingMat) crownRingMat.opacity = finaleVis * (0.46 + 0.08 * Math.sin(t * 2.1));
+            if (crownRingOuterMat) crownRingOuterMat.opacity = finaleVis * (0.22 + 0.06 * Math.cos(t * 1.7));
+            if (crownOrbitDots) {
+                crownOrbitDots.rotation.z = t * 0.48;
+                crownOrbitDots.material.opacity = finaleVis * 0.85;
+            }
+        }
+    }
+    if (crownShockwave) {
+        const wavePhase = introFx ? THREE.MathUtils.clamp(finaleProgress, 0, 1) : 0;
+        const activeWave = introFx && wavePhase > 0.01 && wavePhase < 0.98 && treeVisibility > 0.05;
+        crownShockwave.visible = activeWave;
+        if (activeWave) {
+            const s = 1.0 + wavePhase * 3.8;
+            crownShockwave.scale.setScalar(s);
+            crownShockwave.material.opacity = (1.0 - wavePhase) * 0.58 * treeVisibility;
+        }
+    }
+    if (ambientMotes) {
+        ambientMotes.visible = finaleVis > 0.01;
+        ambientMotes.material.uniforms.uTime.value = t;
+        ambientMotes.material.uniforms.uOpacity.value = finaleVis;
+        ambientMotes.material.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio);
     }
 }
 
@@ -882,8 +932,190 @@ function createStar() {
     starMesh = flake;
     group.add(flake);
 
+    // 结束常驻特效 1：树尖皇冠双层玫瑰粉金星环 + 12 颗缓缓公转星芒
+    crownRingGroup = new THREE.Group();
+    crownRingGroup.visible = false;
+    crownRingMat = new THREE.MeshBasicMaterial({
+        color: CONFIG.colors.pearlBlush,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    crownRingGroup.add(new THREE.Mesh(new THREE.RingGeometry(1.70, 1.75, 64), crownRingMat));
+
+    crownRingOuterMat = new THREE.MeshBasicMaterial({
+        color: CONFIG.colors.blushPink,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+    crownRingGroup.add(new THREE.Mesh(new THREE.RingGeometry(2.04, 2.08, 64), crownRingOuterMat));
+
+    const dotCount = 12;
+    const dotPos = new Float32Array(dotCount * 3);
+    for (let i = 0; i < dotCount; i++) {
+        const a = (i / dotCount) * Math.PI * 2;
+        const r = i % 2 === 0 ? 1.725 : 2.06;
+        dotPos[i * 3] = Math.cos(a) * r;
+        dotPos[i * 3 + 1] = Math.sin(a) * r;
+        dotPos[i * 3 + 2] = 0;
+    }
+    const dotGeo = new THREE.BufferGeometry();
+    dotGeo.setAttribute('position', new THREE.BufferAttribute(dotPos, 3));
+    crownOrbitDots = new THREE.Points(
+        dotGeo,
+        new THREE.PointsMaterial({
+            color: CONFIG.colors.pearlBlush,
+            size: 0.22,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        })
+    );
+    crownRingGroup.add(crownOrbitDots);
+    group.add(crownRingGroup);
+
+    // 结束瞬间向外扩开的礼赞星环光波
+    crownShockwave = new THREE.Mesh(
+        new THREE.RingGeometry(1.45, 1.66, 64),
+        new THREE.MeshBasicMaterial({
+            color: CONFIG.colors.pearlBlush,
+            transparent: true,
+            opacity: 0,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        })
+    );
+    crownShockwave.visible = false;
+    group.add(crownShockwave);
+
     group.position.set(0, getTreeTopY(), 0);
     return group;
+}
+
+/* ---------- 5.5 深丝绒暗夜内芯（恢复高级珠宝雕塑对比度） & 常驻升空星尘 ---------- */
+
+function createVelvetCore() {
+    const h = CONFIG.particles.treeHeight * 0.94;
+    const r = CONFIG.particles.treeRadius * 0.72;
+    const geo = new THREE.ConeGeometry(r, h, 40, 24, true);
+    const tintDeep = new THREE.Color(CONFIG.colors.bg).lerp(new THREE.Color(CONFIG.colors.deepRose), 0.22);
+    const tintRim = new THREE.Color(CONFIG.colors.deepRose).lerp(new THREE.Color(CONFIG.colors.softRose), 0.28);
+
+    velvetCoreMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uColorCore: { value: tintDeep },
+            uColorRim: { value: tintRim },
+            uGrowY: { value: 30.0 },
+            uOpacity: { value: 1.0 },
+        },
+        vertexShader: `
+            varying vec3 vNormalV;
+            varying vec3 vViewDir;
+            varying float vLocalY;
+            varying float vNormH;
+            void main() {
+                vLocalY = position.y;
+                vNormH = clamp((position.y + ${(h / 2).toFixed(2)}) / ${h.toFixed(2)}, 0.0, 1.0);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vNormalV = normalize(normalMatrix * normal);
+                vViewDir = normalize(-mvPos.xyz);
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 uColorCore;
+            uniform vec3 uColorRim;
+            uniform float uGrowY;
+            uniform float uOpacity;
+            varying vec3 vNormalV;
+            varying vec3 vViewDir;
+            varying float vLocalY;
+            varying float vNormH;
+            void main() {
+                float reveal = 1.0 - smoothstep(uGrowY - 3.0, uGrowY + 1.0, vLocalY);
+                float edgeFade = smoothstep(0.0, 0.14, vNormH) * (1.0 - smoothstep(0.84, 1.0, vNormH));
+                float fresnel = pow(1.0 - abs(dot(normalize(vNormalV), normalize(vViewDir))), 2.2);
+                vec3 col = mix(uColorCore, uColorRim, fresnel * 0.35);
+                float alpha = (0.78 - fresnel * 0.28) * edgeFade * reveal * uOpacity;
+                if (alpha < 0.01) discard;
+                gl_FragColor = vec4(col, alpha);
+            }
+        `,
+        transparent: true,
+        depthWrite: true,
+    });
+    velvetCore = new THREE.Mesh(geo, velvetCoreMat);
+    velvetCore.position.y = -0.35;
+    mainGroup.add(velvetCore);
+}
+
+function createAmbientMotes(sparkleTex) {
+    const count = 48;
+    const seed = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+        seed[i * 3] = Math.random(); // 相位 0~1
+        seed[i * 3 + 1] = Math.random() * Math.PI * 2; // 初始角
+        seed[i * 3 + 2] = 0.6 + Math.random() * 0.8; // 速度倍率
+        sizes[i] = 0.42 + Math.random() * 0.36;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(seed, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    const mat = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uOpacity: { value: 0 },
+            uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
+            uMap: { value: sparkleTex },
+            uColor: { value: new THREE.Color(CONFIG.colors.pearlBlush) },
+        },
+        vertexShader: `
+            attribute float aSize;
+            uniform float uTime;
+            uniform float uPixelRatio;
+            varying float vAlpha;
+            void main() {
+                float life = fract(position.x + uTime * 0.065 * position.z);
+                float t = life * 0.96;
+                float angle = position.y + life * 9.5;
+                float r = (1.0 - t * 0.92) * 9.4 + 0.5;
+                float y = t * 24.5 - 12.2;
+                vec3 p = vec3(cos(angle) * r, y, sin(angle) * r);
+                vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                gl_Position = projectionMatrix * mv;
+                float fade = smoothstep(0.0, 0.16, life) * (1.0 - smoothstep(0.75, 1.0, life));
+                vAlpha = fade * (0.65 + 0.35 * sin(uTime * 3.0 + position.y * 5.0));
+                float dist = max(-mv.z, 3.0);
+                gl_PointSize = clamp(aSize * uPixelRatio * (220.0 / dist), 0.0, 28.0 * uPixelRatio);
+            }
+        `,
+        fragmentShader: `
+            uniform sampler2D uMap;
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            varying float vAlpha;
+            void main() {
+                vec4 tex = texture2D(uMap, gl_PointCoord);
+                if (tex.a < 0.02) discard;
+                gl_FragColor = vec4(uColor * tex.rgb, tex.a * vAlpha * uOpacity * 0.85);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+    });
+    ambientMotes = new THREE.Points(geo, mat);
+    ambientMotes.frustumCulled = false;
+    ambientMotes.visible = false;
+    mainGroup.add(ambientMotes);
 }
 
 /* ---------- 6. 悬浮粉金星尘 ---------- */

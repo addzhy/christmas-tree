@@ -267,12 +267,16 @@ function animate() {
         introGrowY = THREE.MathUtils.lerp(-16.5, _flakeLocal.y - 1.0, wakeFactor) + finishBoost;
         introProgress = smootherstep((tIntro - 1.15) / 6.65);
 
+        // 出场落位后触发并常驻结束特效（树尖皇冠星环 + 礼赞光波 + 树身环绕升空微星尘）
+        const finaleProgress = smootherstep((tIntro - 7.10) / 1.40);
+
         introFx = {
             traceProgress,
             growY: introGrowY,
             isFlying,
             hoverBob,
             settleScale,
+            finaleProgress,
         };
 
         if (!STATE.userControllingCamera) {

@@ -108,15 +108,15 @@ export function sampleCanopyParticle(index, total) {
         };
     }
 
-    // 2. 树心通透柔光柱（从内向外透出温暖粉金光，替代原先发黑的实心圆锥）
-    if (roll < 0.18) {
-        const t = Math.pow(Math.random(), 0.92) * 0.94;
+    // 2. 饱满柔光内部树体（30% 粒子填充树心到 72% 半径，让树更实更立体且通透不发黑）
+    if (roll < 0.335) {
+        const t = Math.pow(Math.random(), 0.88) * 0.96;
         const angle = Math.random() * Math.PI * 2;
-        const maxR = treeOuterRadius(t) * 0.42;
-        const r = Math.pow(Math.random(), 0.7) * maxR;
+        const maxR = treeOuterRadius(t) * 0.74;
+        const r = Math.pow(Math.random(), 0.56) * maxR;
         return {
             x: Math.cos(angle) * r,
-            y: yOf(t) + (Math.random() - 0.5) * 0.5,
+            y: yOf(t) + (Math.random() - 0.5) * 0.55,
             z: Math.sin(angle) * r,
             layer: 0,
             isRim: false,

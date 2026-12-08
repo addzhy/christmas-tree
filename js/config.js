@@ -122,10 +122,10 @@ export const CONFIG = {
     },
 
     quality: {
-        high:   { count: 820, canopyCount: 9600, garlandCount: 920, dustCount: 2800, snowCount: 1200, starCount: 1050, pixelRatio: 2 },
-        mobile: { count: 580, canopyCount: 6600, garlandCount: 640, dustCount: 1750, snowCount: 780,  starCount: 720,  pixelRatio: 2 },
-        medium: { count: 560, canopyCount: 6000, garlandCount: 580, dustCount: 1650, snowCount: 720,  starCount: 700,  pixelRatio: 1.75 },
-        low:    { count: 380, canopyCount: 3600, garlandCount: 380, dustCount: 1000, snowCount: 480,  starCount: 500,  pixelRatio: 1.5 },
+        high:   { count: 840, canopyCount: 11200, garlandCount: 920, dustCount: 2800, snowCount: 1200, starCount: 1050, pixelRatio: 2 },
+        mobile: { count: 600, canopyCount: 7600,  garlandCount: 640, dustCount: 1750, snowCount: 780,  starCount: 720,  pixelRatio: 2 },
+        medium: { count: 580, canopyCount: 6800,  garlandCount: 580, dustCount: 1650, snowCount: 720,  starCount: 700,  pixelRatio: 1.75 },
+        low:    { count: 400, canopyCount: 4200,  garlandCount: 380, dustCount: 1000, snowCount: 480,  starCount: 500,  pixelRatio: 1.5 },
     },
 
     particles: {

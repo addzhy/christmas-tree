@@ -18,7 +18,7 @@ import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { damp } from './utils.js';
 
-const INTRO_DURATION = 8.9;          // 漆黑雪花特写 → 盘旋绘树 → 到顶即刻快转边落 → 往下一坐微震 → 背景铺开镜头拉远
+const INTRO_DURATION = 8.6;          // 漆黑雪花特写 → 盘旋绘树 → 到顶瞬间快转边落 → 往下一坐微震 → 背景铺开镜头拉远
 const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转中边聚拢边成型
 const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
 const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
@@ -253,9 +253,9 @@ function animate() {
         // 连续单镜头开场调度：
         // 0.00~1.15s：一片漆黑中特写大雪花本体
         // 1.15~6.40s：大雪花本体从底部盘旋上升绘出圣诞树，悬停在树尖偏高位置
-        // 6.10~7.00s：刚滑到树顶即刻高速旋转蓄势（衔接零停顿）
-        // 6.70~6.98s：蓄势微抬后边转边加速下砸落定树尖
-        // 6.98~8.90s：雪花附近微微一震，背景从雪花处向四周与后方快速铺开，镜头丝滑拉远到正常全景
+        // 5.75~6.60s：还在临近树顶的最后一段即刻高速旋转蓄势，到顶无缝衔接零等待
+        // 6.40~6.68s：边转边加速下砸落定树尖
+        // 6.68~8.60s：雪花附近微微一震，背景从雪花处向四周与后方快速铺开，镜头丝滑拉远到正常全景
         const traceRaw = THREE.MathUtils.clamp((tIntro - 1.15) / 5.25, 0, 1);
         const traceProgress = smootherstep(traceRaw);
         const isFlying = tIntro < 6.40;
@@ -263,29 +263,29 @@ function animate() {
         const hoverFade = 1 - smootherstep((tIntro - 0.85) / 0.65);
         const hoverBob = Math.sin(tIntro * 2.1) * 0.14 * hoverFade;
 
-        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 6.10) / 0.90, 0, 1) * Math.PI);
+        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 5.75) / 0.85, 0, 1) * Math.PI);
         const spinBoost = spinSurge * 13.5;
 
         // 蓄势微抬后重力加速下砸，落地瞬间产生顿挫回弹与余震
-        const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 6.50) / 0.20, 0, 1) * Math.PI) * -0.10;
-        const sitU = THREE.MathUtils.clamp((tIntro - 6.70) / 0.28, 0, 1);
-        const sitProgress = tIntro < 6.70 ? preLift : Math.pow(sitU, 2.35);
-        const impactDt = Math.max(0, tIntro - 6.98);
-        const quakeEnv = tIntro >= 6.98 ? Math.exp(-impactDt * 9.5) : 0;
+        const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 6.22) / 0.18, 0, 1) * Math.PI) * -0.10;
+        const sitU = THREE.MathUtils.clamp((tIntro - 6.40) / 0.28, 0, 1);
+        const sitProgress = tIntro < 6.40 ? preLift : Math.pow(sitU, 2.35);
+        const impactDt = Math.max(0, tIntro - 6.68);
+        const quakeEnv = tIntro >= 6.68 ? Math.exp(-impactDt * 9.5) : 0;
         const quakeY = -quakeEnv * Math.sin(impactDt * 34.0) * 0.42;
         const settleScale = 1.0 + quakeEnv * Math.sin(impactDt * 26.0) * 0.15;
 
-        bgReveal = smootherstep((tIntro - 6.98) / 1.05);
-        const finaleProgress = smootherstep((tIntro - 6.98) / 1.10);
+        bgReveal = smootherstep((tIntro - 6.68) / 1.05);
+        const finaleProgress = smootherstep((tIntro - 6.68) / 1.10);
 
         // 读取大雪花本体的实时坐标，让树体生长波前与跟拍镜头严格同步
         getIntroFlakePosition(traceProgress, _flakeLocal);
         _flakeLocal.y += hoverBob;
 
         const wakeFactor = smootherstep(traceProgress / 0.14);
-        const finishBoost = smootherstep((tIntro - 5.75) / 0.85) * 6.5;
+        const finishBoost = smootherstep((tIntro - 5.65) / 0.75) * 6.5;
         introGrowY = THREE.MathUtils.lerp(-16.5, _flakeLocal.y - 1.0, wakeFactor) + finishBoost;
-        introProgress = smootherstep((tIntro - 1.15) / 5.40);
+        introProgress = smootherstep((tIntro - 1.15) / 5.25);
 
         _impactOriginWorld.set(0, getTreeTopY(), 0).applyAxisAngle(_upAxis, STATE.rotation.y);
         impactOriginWorld = _impactOriginWorld;
@@ -327,14 +327,14 @@ function animate() {
             _desiredCamPos.lerpVectors(_closeCamPos, _craneCamPos, wideBlend);
 
             // 树顶悬停快速旋转特写（稍拉远留出呼吸感）→ 边转边落微震后平滑拉远到正常全景
-            const topCloseIn = smootherstep((tIntro - 4.85) / 1.45);
-            const pullBack = smootherstep((tIntro - 6.88) / 1.85);
+            const topCloseIn = smootherstep((tIntro - 4.60) / 1.40);
+            const pullBack = smootherstep((tIntro - 6.58) / 1.85);
             const topCloseWeight = topCloseIn * (1.0 - pullBack);
             _topCloseCamPos.set(3.2, getTreeHoverTopY() - 1.1, 14.2);
             _desiredCamPos.lerp(_topCloseCamPos, topCloseWeight);
 
             // 轻微呼吸感 + 落位瞬间微微一震的相机余震
-            const breathFade = 1.0 - smootherstep((tIntro - 6.70) / 1.65);
+            const breathFade = 1.0 - smootherstep((tIntro - 6.40) / 1.65);
             _desiredCamPos.y += Math.sin(tIntro * 1.15) * 0.22 * breathFade;
             _desiredCamPos.x += Math.cos(tIntro * 0.85) * 0.16 * breathFade;
             if (quakeEnv > 0.005) {
@@ -347,13 +347,13 @@ function animate() {
             const axisY = THREE.MathUtils.lerp(
                 Math.max(-9.5, _flakeWorld.y * 0.58),
                 baseTargetY,
-                smootherstep((tIntro - 4.95) / 3.40)
+                smootherstep((tIntro - 4.75) / 3.40)
             );
             _treeAxisTarget.set(0, axisY, 0);
             const trackAxisBlend = smootherstep((tIntro - 1.45) / 4.20);
             _desiredTarget.lerpVectors(_flakeWorld, _treeAxisTarget, trackAxisBlend);
 
-            const finalSettle = smootherstep((tIntro - 6.78) / 2.00);
+            const finalSettle = smootherstep((tIntro - 6.48) / 2.00);
             _treeAxisTarget.set(0, baseTargetY, 0);
             _desiredTarget.lerp(_treeAxisTarget, finalSettle);
 
@@ -376,7 +376,7 @@ function animate() {
             camera.lookAt(controls.target);
         }
 
-        if (tIntro >= 7.40) {
+        if (tIntro >= 7.10) {
             document.body.classList.remove('intro-playing');
         }
         if (tIntro >= INTRO_DURATION) {

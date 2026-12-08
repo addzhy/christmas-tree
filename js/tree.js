@@ -25,6 +25,7 @@ const _tmpFlakeTan = new THREE.Vector3();
 let starGroup = null;
 let starMesh = null;
 let starFlying = false;
+let starSpinAngle = 0;
 let crownRingGroup = null;
 let crownRingMat = null;
 let crownRingOuterMat = null;
@@ -796,7 +797,7 @@ function makeInstancedMesh(geometry, material, count) {
 
 /* ---------- 5. 树顶晶莹立体冰晶雪花冠（纯净切面质感，无厚重光晕贴图） ---------- */
 
-export function updateStar() {
+export function updateStar(dt = 0.016, introFx = null) {
     if (!starGroup || !starGroup.visible) return;
 
     const t = clock.elapsedTime;
@@ -807,8 +808,12 @@ export function updateStar() {
         starGroup.rotateX(Math.cos(t * 0.54) * 0.12);
     }
 
+    const spinBoost = introFx ? (introFx.spinBoost || 0) : 0;
+    const spinSpeed = (starFlying ? 0.85 : 0.24) + spinBoost;
+    starSpinAngle += spinSpeed * Math.min(dt, 0.1);
+
     if (starMesh) {
-        starMesh.rotation.z = t * (starFlying ? 0.85 : 0.24);
+        starMesh.rotation.z = starSpinAngle;
         const shimmer = Math.sin(t * 1.9);
         starMesh.traverse((child) => {
             if (child.isMesh && child.material?.emissiveIntensity !== undefined) {

@@ -26,6 +26,9 @@ let bokehMaterial = null;
 let floorGlowMaterial = null;
 let bloomPass = null;
 let resizeCallbacks = [];
+const _blackBg = new THREE.Color(0x000000);
+const _targetBg = new THREE.Color();
+const _originDirTmp = new THREE.Vector3(0, 0.42, -1).normalize();
 
 export function onSceneResize(cb) {
     resizeCallbacks.push(cb);
@@ -206,6 +209,8 @@ function setupSkyBackdrop() {
         fog: false,
         uniforms: {
             uTime: { value: 0 },
+            uReveal: { value: 1 },
+            uOriginDir: { value: new THREE.Vector3(0, 0.42, -1).normalize() },
             uZenith: { value: new THREE.Color(sky.zenith) },
             uMid: { value: new THREE.Color(sky.mid) },
             uHorizon: { value: new THREE.Color(sky.horizon) },
@@ -221,6 +226,8 @@ function setupSkyBackdrop() {
         `,
         fragmentShader: /* glsl */ `
             uniform float uTime;
+            uniform float uReveal;
+            uniform vec3 uOriginDir;
             uniform vec3 uZenith;
             uniform vec3 uMid;
             uniform vec3 uHorizon;
@@ -229,47 +236,54 @@ function setupSkyBackdrop() {
 
             varying vec3 vDir;
 
-            float wave(vec2 p, float t) {
-                float v = 0.0;
-                v += sin(p.x * 2.1 + t * 0.16) * cos(p.y * 1.7 - t * 0.11);
-                v += 0.55 * sin(p.x * 4.3 - p.y * 2.6 + t * 0.22);
-                v += 0.30 * cos(p.x * 6.8 + p.y * 4.9 - t * 0.19);
-                return v * 0.5 + 0.5;
-            }
-
             void main() {
+                if (uReveal <= 0.001) {
+                    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+                    return;
+                }
+
                 vec3 d = normalize(vDir);
                 float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
 
-                // 深邃冬夜天幕渐变
+                // 深邃冬夜黑丝绒天幕渐变
                 vec3 col = mix(uHorizon, uMid, smoothstep(0.10, 0.50, h));
                 col = mix(col, uZenith, smoothstep(0.46, 0.90, h));
 
-                // 柔焦宽幅夜空云纱极光（az 倍率严格使用整数，彻底消除 360° 穹顶接缝竖线）
+                // 流动极光帷幕（az 倍率严格使用整数，彻底消除 360° 穹顶接缝竖线）
                 float az = atan(d.x, d.z);
-                float waveA = sin(az * 2.0 + uTime * 0.11) * 0.12 + sin(az * 4.0 - uTime * 0.14) * 0.05;
-                float waveB = cos(az * 2.0 - uTime * 0.10 + 1.4) * 0.13 + sin(az * 3.0 + uTime * 0.12) * 0.05;
+                float waveA = sin(az * 2.0 + uTime * 0.12) * 0.13 + sin(az * 4.0 - uTime * 0.15) * 0.055;
+                float waveB = cos(az * 2.0 - uTime * 0.11 + 1.4) * 0.14 + sin(az * 3.0 + uTime * 0.13) * 0.055;
 
-                float bandA = exp(-pow((d.y - 0.34 - waveA) * 3.6, 2.0));
-                float bandB = exp(-pow((d.y - 0.44 - waveB) * 3.3, 2.0));
-                float veilA = 0.72 + 0.28 * sin(az * 6.0 + sin(d.y * 4.5 + uTime * 0.22) * 1.4 + uTime * 0.26);
-                float veilB = 0.72 + 0.28 * cos(az * 5.0 - sin(d.y * 4.0 - uTime * 0.18) * 1.5 - uTime * 0.22);
+                float bandA = exp(-pow((d.y - 0.34 - waveA) * 3.2, 2.0));
+                float bandB = exp(-pow((d.y - 0.45 - waveB) * 3.0, 2.0));
+                // 极光纵向丝缕褶皱光幕
+                float curtainA = 0.58 + 0.42 * sin(az * 8.0 + sin(d.y * 5.0 + uTime * 0.24) * 1.6 + uTime * 0.28);
+                float curtainB = 0.58 + 0.42 * cos(az * 7.0 - sin(d.y * 4.5 - uTime * 0.20) * 1.5 - uTime * 0.24);
+                float shimmerA = 0.78 + 0.22 * sin(az * 14.0 - uTime * 0.42 + d.y * 3.0);
 
-                float mask = smoothstep(0.05, 0.24, d.y) * (1.0 - smoothstep(0.66, 0.92, d.y));
-                col += uNebulaA * bandA * veilA * mask * 0.15;
-                col += uNebulaB * bandB * veilB * mask * 0.12;
+                float mask = smoothstep(0.04, 0.22, d.y) * (1.0 - smoothstep(0.68, 0.93, d.y));
+                col += uNebulaA * bandA * curtainA * shimmerA * mask * 0.30;
+                col += uNebulaB * bandB * curtainB * mask * 0.24;
 
-                // 远景微光暗夜轮廓（极克制，保留黑丝绒夜空深邃感）
+                // 远景微光暗夜轮廓
                 float ridge = 0.012
                     + 0.030 * pow(max(0.0, sin(az * 3.0 + 0.6)), 2.0)
                     + 0.016 * pow(max(0.0, sin(az * 6.0 - 1.2)), 2.0);
                 float mountainMask = 1.0 - smoothstep(ridge - 0.036, ridge + 0.036, d.y);
                 col = mix(col, uZenith, mountainMask * 0.26 * smoothstep(-0.18, 0.04, d.y));
 
-                // 地平线极微暗夜微光
+                // 地平线微光
                 float horizonGlow = exp(-pow((d.y - 0.01) * 4.5, 2.0));
-                col += uNebulaA * horizonGlow * 0.07;
+                col += uNebulaA * horizonGlow * 0.09;
 
+                // 从雪花落位方向往四周与后方快速铺开背景
+                float ang = acos(clamp(dot(d, normalize(uOriginDir)), -1.0, 1.0)) / 3.14159265;
+                float front = uReveal * 1.18;
+                float revealMask = (1.0 - smoothstep(front - 0.18, front + 0.02, ang)) * smoothstep(0.0, 0.015, uReveal);
+                float waveEdge = exp(-pow((ang - front + 0.08) * 14.0, 2.0))
+                    * smoothstep(0.01, 0.10, uReveal) * (1.0 - smoothstep(0.82, 1.0, uReveal));
+
+                col = col * revealMask + (uNebulaA * 0.55 + uNebulaB * 0.45) * waveEdge * 0.42;
                 gl_FragColor = vec4(col, 1.0);
             }
         `,
@@ -327,6 +341,8 @@ function setupBackdropStars() {
     starMaterial = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
+            uReveal: { value: 1 },
+            uOriginDir: { value: new THREE.Vector3(0, 0.42, -1).normalize() },
             uPixelRatio: { value: renderer.getPixelRatio() },
         },
         vertexShader: /* glsl */ `
@@ -335,6 +351,8 @@ function setupBackdropStars() {
             attribute float aPhase;
 
             uniform float uTime;
+            uniform float uReveal;
+            uniform vec3 uOriginDir;
             uniform float uPixelRatio;
 
             varying vec3 vColor;
@@ -344,9 +362,14 @@ function setupBackdropStars() {
                 vec4 mv = modelViewMatrix * vec4(position, 1.0);
                 gl_Position = projectionMatrix * mv;
 
+                vec3 dir = normalize(position);
+                float ang = acos(clamp(dot(dir, normalize(uOriginDir)), -1.0, 1.0)) / 3.14159265;
+                float front = uReveal * 1.18;
+                float revealMask = (1.0 - smoothstep(front - 0.18, front + 0.02, ang)) * smoothstep(0.0, 0.015, uReveal);
+
                 float twinkle = 0.52 + 0.48 * sin(uTime * (0.9 + fract(aPhase) * 1.8) + aPhase * 6.28);
                 vColor = aColor;
-                vAlpha = twinkle * 0.72;
+                vAlpha = twinkle * 0.72 * revealMask;
 
                 float dist = max(-mv.z, 1.0);
                 gl_PointSize = clamp(aSize * uPixelRatio * (190.0 / dist), 1.0, 7.5);
@@ -422,6 +445,8 @@ function setupBokehOrbs() {
     bokehMaterial = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
+            uReveal: { value: 1 },
+            uOriginDir: { value: new THREE.Vector3(0, 0.42, -1).normalize() },
             uPixelRatio: { value: renderer.getPixelRatio() },
         },
         vertexShader: /* glsl */ `
@@ -430,6 +455,8 @@ function setupBokehOrbs() {
             attribute float aPhase;
 
             uniform float uTime;
+            uniform float uReveal;
+            uniform vec3 uOriginDir;
             uniform float uPixelRatio;
 
             varying vec3 vColor;
@@ -442,9 +469,14 @@ function setupBokehOrbs() {
                 vec4 mv = modelViewMatrix * vec4(p, 1.0);
                 gl_Position = projectionMatrix * mv;
 
+                vec3 dir = normalize(p);
+                float ang = acos(clamp(dot(dir, normalize(uOriginDir)), -1.0, 1.0)) / 3.14159265;
+                float front = uReveal * 1.18;
+                float revealMask = (1.0 - smoothstep(front - 0.18, front + 0.02, ang)) * smoothstep(0.0, 0.015, uReveal);
+
                 float breathe = 0.55 + 0.45 * sin(uTime * 0.7 + aPhase * 3.0);
                 vColor = aColor;
-                vAlpha = breathe * 0.14;
+                vAlpha = breathe * 0.14 * revealMask;
 
                 float dist = max(-mv.z, 1.0);
                 gl_PointSize = clamp(aSize * uPixelRatio * (180.0 / dist), 6.0, 96.0);
@@ -485,6 +517,7 @@ function setupFloorGlow() {
     floorGlowMaterial = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
+            uReveal: { value: 1 },
             uColor: { value: new THREE.Color(floorColor) },
         },
         vertexShader: /* glsl */ `
@@ -496,6 +529,7 @@ function setupFloorGlow() {
         `,
         fragmentShader: /* glsl */ `
             uniform float uTime;
+            uniform float uReveal;
             uniform vec3 uColor;
             varying vec2 vUv;
 
@@ -505,7 +539,7 @@ function setupFloorGlow() {
                 float pulse = 0.92 + 0.08 * sin(uTime * 1.4);
                 float glow = pow(1.0 - d, 2.8) * 0.22 * pulse;
                 float ring = exp(-pow((d - 0.48) * 9.0, 2.0)) * 0.06 * pulse;
-                gl_FragColor = vec4(uColor, glow + ring);
+                gl_FragColor = vec4(uColor, (glow + ring) * uReveal);
             }
         `,
         transparent: true,
@@ -519,12 +553,46 @@ function setupFloorGlow() {
     scene.add(floorMesh);
 }
 
-export function updateBackdrop() {
+export function updateBackdrop(bgReveal = 1, originWorld = null) {
     const t = clock.elapsedTime;
-    if (skyMaterial) skyMaterial.uniforms.uTime.value = t;
-    if (starMaterial) starMaterial.uniforms.uTime.value = t;
-    if (bokehMaterial) bokehMaterial.uniforms.uTime.value = t;
-    if (floorGlowMaterial) floorGlowMaterial.uniforms.uTime.value = t;
+    const r = THREE.MathUtils.clamp(bgReveal, 0, 1);
+
+    if (originWorld) {
+        _originDirTmp.copy(originWorld).sub(camera.position);
+        if (_originDirTmp.lengthSq() < 0.0001) _originDirTmp.set(0, 0.42, -1);
+        _originDirTmp.normalize();
+    } else {
+        _originDirTmp.set(0, 0.42, -1).normalize();
+    }
+
+    if (scene.background) {
+        _targetBg.setHex(CONFIG.colors.bg);
+        scene.background.copy(_blackBg).lerp(_targetBg, r);
+    }
+    if (scene.fog) {
+        _targetBg.setHex(CONFIG.colors.fog);
+        scene.fog.color.copy(_blackBg).lerp(_targetBg, r);
+    }
+
+    if (skyMaterial) {
+        skyMaterial.uniforms.uTime.value = t;
+        skyMaterial.uniforms.uReveal.value = r;
+        skyMaterial.uniforms.uOriginDir.value.copy(_originDirTmp);
+    }
+    if (starMaterial) {
+        starMaterial.uniforms.uTime.value = t;
+        starMaterial.uniforms.uReveal.value = r;
+        starMaterial.uniforms.uOriginDir.value.copy(_originDirTmp);
+    }
+    if (bokehMaterial) {
+        bokehMaterial.uniforms.uTime.value = t;
+        bokehMaterial.uniforms.uReveal.value = r;
+        bokehMaterial.uniforms.uOriginDir.value.copy(_originDirTmp);
+    }
+    if (floorGlowMaterial) {
+        floorGlowMaterial.uniforms.uTime.value = t;
+        floorGlowMaterial.uniforms.uReveal.value = r;
+    }
 }
 
 /** 按当前形态动态平滑调节泛光强度：看照片与爱心环绕时自动压低泛光，避免照片高光过曝。 */

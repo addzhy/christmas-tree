@@ -13,6 +13,7 @@ import { createCaneTexture, createSparkleTexture, damp } from './utils.js';
 import {
     createGarlandCurve,
     createHeartOrbitCurve,
+    getTreeHoverTopY,
     getTreeTopY,
     sampleCanopyParticle,
     sampleHeartPoint,
@@ -327,8 +328,8 @@ function createSpiralStardustRibbon(sparkleTex) {
                 reveal *= smoothstep(0.0, 0.006, uTrace);
                 // 地面半圈滑入引导段在树冠长成后顺滑淡出，只保留树身完整螺旋光丝
                 float floorFade = mix(1.0 - smoothstep(0.55, 0.98, uTreeIntro), 1.0, smoothstep(0.09, 0.14, u));
-                // 头部一点轻柔的衔接渐变，尾部止于 0.978 不穿模树尖大雪花
-                float topTrim = 1.0 - smoothstep(0.972, 0.982, u);
+                // 头部一点轻柔的衔接渐变，尾部止于 0.945 不穿模悬停/落位的大雪花
+                float topTrim = 1.0 - smoothstep(0.935, 0.950, u);
                 float alpha = uOpacity * reveal * floorFade * topTrim;
                 if (alpha < 0.004) discard;
                 gl_FragColor = vec4(uColor, alpha);
@@ -665,6 +666,8 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     const growY = introFx ? introFx.growY : 30.0;
     const isFlying = Boolean(introFx && introFx.isFlying);
     const hoverBob = introFx ? (introFx.hoverBob || 0) : 0;
+    const sitProgress = introFx ? (introFx.sitProgress ?? 1) : 1;
+    const quakeY = introFx ? (introFx.quakeY || 0) : 0;
     const settleScale = introFx ? (introFx.settleScale || 1) : 1;
     const finaleProgress = introFx ? (introFx.finaleProgress ?? 0) : 1;
 
@@ -684,7 +687,7 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (garlandTube) {
-        const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.985);
+        const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.945);
         garlandTube.visible = treeVisibility > 0.01 && tubeProgress > 0.001;
         garlandTube.material.uniforms.uTrace.value = tubeProgress;
         garlandTube.material.uniforms.uTreeIntro.value = introProgress;
@@ -729,7 +732,8 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
             starGroup.rotateY((_tmpFlakeTan.x * 0.34 + Math.sin(t * 1.35) * 0.16) * bankAmt + Math.sin(t * 0.85) * 0.22 * (1 - bankAmt));
             starGroup.rotateX((-_tmpFlakeTan.y * 0.30 + 0.10) * bankAmt);
         } else {
-            starGroup.position.set(0, getTreeTopY(), 0);
+            const topY = THREE.MathUtils.lerp(getTreeHoverTopY(), getTreeTopY(), sitProgress) + quakeY;
+            starGroup.position.set(0, topY, 0);
         }
 
         const desiredStar = targetVis * settleScale;

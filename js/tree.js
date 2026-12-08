@@ -290,14 +290,44 @@ function createSpiralStardustRibbon(sparkleTex) {
     // 统一使用 treeShape.js 中的螺旋外型曲线，确保大雪花飞行轨迹与圣诞树外型光丝 100% 重合
     garlandCurve = createGarlandCurve();
 
-    // 清晰优雅的星纱轨迹光丝（开场绘线时清晰柔亮，树冠点亮后仍保持可见轮廓感而不抢戏）
+    // 用着色器按 vUv.x 连续顺滑揭示光丝，彻底告别 setDrawRange 截断三角形引起的闪烁
     const tubeGeo = new THREE.TubeGeometry(garlandCurve, 360, 0.036, 6, false);
-    garlandTotalIndices = tubeGeo.index ? tubeGeo.index.count : tubeGeo.attributes.position.count;
     const ribbonTint = new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(0xffffff), 0.58);
-    const tubeMat = new THREE.MeshBasicMaterial({
-        color: ribbonTint,
+    const tubeMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uColor: { value: ribbonTint },
+            uTrace: { value: 1 },
+            uTreeIntro: { value: 1 },
+            uOpacity: { value: 0.72 },
+        },
+        vertexShader: `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 uColor;
+            uniform float uTrace;
+            uniform float uTreeIntro;
+            uniform float uOpacity;
+            varying vec2 vUv;
+
+            void main() {
+                float u = vUv.x;
+                float reveal = 1.0 - smoothstep(uTrace - 0.015, uTrace, u);
+                reveal *= smoothstep(0.0, 0.006, uTrace);
+                // 地面半圈滑入引导段在树冠长成后顺滑淡出，只保留树身完整螺旋光丝
+                float floorFade = mix(1.0 - smoothstep(0.55, 0.98, uTreeIntro), 1.0, smoothstep(0.09, 0.14, u));
+                // 头部一点轻柔的衔接渐变，尾部止于 0.978 不穿模树尖大雪花
+                float topTrim = 1.0 - smoothstep(0.972, 0.982, u);
+                float alpha = uOpacity * reveal * floorFade * topTrim;
+                if (alpha < 0.004) discard;
+                gl_FragColor = vec4(uColor, alpha);
+            }
+        `,
         transparent: true,
-        opacity: 0.72,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
     });
@@ -390,16 +420,16 @@ function createSpiralStardustRibbon(sparkleTex) {
                 float floorMask = mix(1.0 - smoothstep(0.55, 0.96, uTreeIntro), 1.0, smoothstep(0.09, 0.15, aProgress));
                 float activeMask = mix(floorMask, 1.0, max(uScatter, uHeart));
 
-                // 紧贴大雪花身后刚绘出的星尘闪一下，随即收稳
+                // 紧贴大雪花身后的柔光尾迹：平滑过渡、去掉高频频闪
                 float active = smoothstep(0.01, 0.05, uIntro) * (1.0 - smoothstep(0.93, 1.0, uIntro));
-                float headFlash = exp(-pow((uIntro - aProgress) * 30.0, 2.0)) * step(aProgress, uIntro + 0.012) * active;
-                float sparkle = 0.72 + 0.28 * sin(uTime * 16.0 + aProgress * 95.0);
-                vFlash = headFlash * sparkle;
+                float headFlash = exp(-pow((uIntro - aProgress) * 26.0, 2.0)) * step(aProgress, uIntro + 0.012) * active;
+                float shimmer = 0.88 + 0.12 * sin(uTime * 2.4 + aProgress * 28.0);
+                vFlash = headFlash * shimmer;
 
                 float eyeDist = -mvPosition.z;
                 float nearFade = smoothstep(2.2, 6.5, eyeDist);
                 float mobileDim = mix(1.0, 0.72, clamp((uSizeScale - 1.0) / 0.12, 0.0, 1.0));
-                float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
+                float wave = 0.5 + 0.5 * sin(aProgress * 14.0 - uTime * 1.8);
                 vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade * activeMask * mobileDim;
                 vProgress = aProgress;
 
@@ -646,16 +676,12 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (garlandTube) {
-        // 开场从地面滑入起点开始绘线，树冠长成后平滑收掉地面那半截引导弧线，只留树身完整螺旋光丝
-        const floorCut = Math.floor(garlandTotalIndices * 0.115 * THREE.MathUtils.smoothstep(introProgress, 0.55, 0.98));
-        const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.978);
-        const endCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
-        const drawCount = Math.max(0, endCount - floorCut);
-        garlandTube.geometry.setDrawRange(floorCut, drawCount);
-        garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
-        // 开场大雪花绘线时清晰明亮，树冠点亮后自然柔化为可见星纱光丝
-        const baseAlpha = THREE.MathUtils.lerp(0.76, 0.24, introProgress);
-        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.03 * Math.sin(t * 2.0));
+        const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.985);
+        garlandTube.visible = treeVisibility > 0.01 && tubeProgress > 0.001;
+        garlandTube.material.uniforms.uTrace.value = tubeProgress;
+        garlandTube.material.uniforms.uTreeIntro.value = introProgress;
+        const baseAlpha = THREE.MathUtils.lerp(0.74, 0.24, introProgress);
+        garlandTube.material.uniforms.uOpacity.value = treeVisibility * baseAlpha;
     }
 
     if (garlandPoints) {

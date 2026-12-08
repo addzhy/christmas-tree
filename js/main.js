@@ -108,8 +108,10 @@ async function boot() {
     if (IS_STUDIO) setupStudioBridge();
 
     if (!isDemoMode() && !IS_PREVIEW && !IS_STUDIO) {
+        STATE.introPlaying = true;
         document.body.classList.add('intro-playing');
     } else {
+        STATE.introPlaying = false;
         introFinished = true;
         introElapsed = INTRO_DURATION;
     }
@@ -332,6 +334,7 @@ function animate() {
             document.body.classList.remove('intro-playing');
         }
         if (tIntro >= INTRO_DURATION) {
+            STATE.introPlaying = false;
             introFinished = true;
             if (!STATE.userControllingCamera) {
                 camera.position.set(0, baseY, baseZ);

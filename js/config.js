@@ -178,6 +178,7 @@ export const STATE = {
     rotation: { x: 0, y: 0 },
     userControllingCamera: false,
     isGiftMode: false,
+    introPlaying: false,
 };
 
 /** 区分手机端 / 电脑端 / 微信内置浏览器，并同步到 <html> data 属性供 CSS 与相机使用。 */

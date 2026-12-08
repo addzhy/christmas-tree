@@ -246,6 +246,14 @@ function processGestures(result) {
 
     drawHandSkeleton(lm);
 
+    // 开场动画播放期间锁定圣诞树形态，避免后台加载完手势后因手掌自然张开打断出场动画
+    if (STATE.introPlaying) {
+        pendingMode = null;
+        pendingCount = 0;
+        setStatus('正在点亮圣诞树…');
+        return;
+    }
+
     const isExtended = (tipIdx, pipIdx) => dist2D(lm[tipIdx], wrist) > dist2D(lm[pipIdx], wrist) * 1.12;
     const isCurled = (tipIdx, pipIdx) => dist2D(lm[tipIdx], wrist) < dist2D(lm[pipIdx], wrist) * 1.06;
 

@@ -2,7 +2,7 @@
  * 界面：加载遮罩、客户形态切换（含看照片轮播）、纯净录屏模式、首次引导、保存纪念图、快捷键、状态条。
  */
 import { STATE } from './config.js';
-import { handleImageUpload } from './photos.js';
+import { extractFilesFromDataTransfer, handleImageUpload, importPhotoFiles } from './photos.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
 
@@ -23,8 +23,17 @@ export function initUI(options = {}) {
     restoreUiBtn = document.getElementById('restore-ui-btn');
     modeButtons = Array.from(document.querySelectorAll('#mode-dock .mode-btn'));
 
-    document.getElementById('file-input')?.addEventListener('change', handleImageUpload);
-    document.getElementById('folder-input')?.addEventListener('change', handleImageUpload);
+    const onFilesSelected = (e) => {
+        const res = handleImageUpload(e);
+        if (res.added > 0) {
+            setStatus(res.limitHit ? `已导入 ${res.added} 张照片（已达上限）` : `已导入 ${res.added} 张照片`);
+        } else if (res.totalFound === 0) {
+            setStatus('未找到可导入的图片');
+        }
+    };
+    document.getElementById('file-input')?.addEventListener('change', onFilesSelected);
+    document.getElementById('folder-input')?.addEventListener('change', onFilesSelected);
+    setupDesktopFolderDrop();
     document.getElementById('save-btn')?.addEventListener('click', onSave);
     document.getElementById('help-btn')?.addEventListener('click', () => toggleOnboarding(true));
     document.getElementById('onboarding-close')?.addEventListener('click', () => toggleOnboarding(false));
@@ -156,6 +165,27 @@ function onKeyDown(e) {
             }
             break;
     }
+}
+
+/* ---------- 电脑端直接拖拽文件 / 整个文件夹到画布导入 ---------- */
+
+function setupDesktopFolderDrop() {
+    if (STATE.isGiftMode || document.body.classList.contains('preview-mode')) return;
+
+    window.addEventListener('dragover', (e) => {
+        if (isDemoMode() || STATE.isGiftMode) return;
+        e.preventDefault();
+    });
+
+    window.addEventListener('drop', async (e) => {
+        if (isDemoMode() || STATE.isGiftMode) return;
+        e.preventDefault();
+        const files = await extractFilesFromDataTransfer(e.dataTransfer);
+        const res = importPhotoFiles(files);
+        if (res.added > 0) {
+            setStatus(res.limitHit ? `已导入 ${res.added} 张照片（已达上限）` : `已导入 ${res.added} 张照片`);
+        }
+    });
 }
 
 /* ---------- 状态显示 ---------- */

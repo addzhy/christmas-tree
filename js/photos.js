@@ -29,7 +29,10 @@ const MAT_BOARD = new THREE.MeshStandardMaterial({
     roughness: 0.88,
 });
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|bmp|avif|jfif|heic|heif)$/i;
+
 let layoutQueued = false;
+let usingDefaultPhotos = false;
 
 export function initPhotos() {
     mainGroup.add(photoMeshGroup);
@@ -39,19 +42,116 @@ export function photoCount() {
     return photoMeshGroup.children.length;
 }
 
+export function isImageFile(file) {
+    if (!file || !file.name) return false;
+    // 过滤 macOS 隐藏索引文件（如 ._xxx.jpg、.DS_Store）
+    const baseName = file.name.split('/').pop() || '';
+    if (baseName.startsWith('.')) return false;
+    if (file.type && file.type.startsWith('image/')) return true;
+    return IMAGE_EXT_RE.test(baseName);
+}
+
+function sortFilesNaturally(files) {
+    return files.sort((a, b) => {
+        const keyA = a.webkitRelativePath || a.name || '';
+        const keyB = b.webkitRelativePath || b.name || '';
+        return keyA.localeCompare(keyB, 'zh-CN', { numeric: true, sensitivity: 'base' });
+    });
+}
+
+function readAllDirectoryEntries(reader) {
+    return new Promise((resolve) => {
+        const all = [];
+        const readNext = () => {
+            reader.readEntries(
+                (batch) => {
+                    if (!batch.length) {
+                        resolve(all);
+                        return;
+                    }
+                    all.push(...batch);
+                    readNext();
+                },
+                () => resolve(all)
+            );
+        };
+        readNext();
+    });
+}
+
+async function collectEntryFiles(entry, out) {
+    if (!entry) return;
+    if (entry.isFile) {
+        await new Promise((resolve) => {
+            entry.file(
+                (file) => {
+                    out.push(file);
+                    resolve();
+                },
+                () => resolve()
+            );
+        });
+        return;
+    }
+    if (entry.isDirectory) {
+        const entries = await readAllDirectoryEntries(entry.createReader());
+        for (const child of entries) {
+            await collectEntryFiles(child, out);
+        }
+    }
+}
+
+/** 兼容拖拽单个文件、多文件以及整个文件夹（含子目录）的文件提取。 */
+export async function extractFilesFromDataTransfer(dataTransfer) {
+    const items = Array.from(dataTransfer?.items || []);
+    const entries = items
+        .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+    if (entries.length) {
+        const collected = [];
+        for (const entry of entries) {
+            await collectEntryFiles(entry, collected);
+        }
+        if (collected.length) return collected;
+    }
+    return Array.from(dataTransfer?.files || []);
+}
+
+function clearAllPhotos() {
+    for (let i = particleSystem.length - 1; i >= 0; i--) {
+        if (particleSystem[i].type === 'PHOTO') {
+            const group = particleSystem[i].mesh;
+            photoMeshGroup.remove(group);
+            group.traverse((child) => {
+                if (child.isMesh && child.material?.map) {
+                    child.material.map.dispose();
+                    child.material.dispose();
+                    child.geometry?.dispose();
+                }
+            });
+            particleSystem.splice(i, 1);
+        }
+    }
+}
+
 export async function loadInitialPhotos() {
     if (Array.isArray(CONFIG.preload.giftPhotos) && CONFIG.preload.giftPhotos.length) {
+        usingDefaultPhotos = false;
         await Promise.all(CONFIG.preload.giftPhotos.map((url) => loadPhoto(url)));
     } else {
         const local = await readManifest();
         if (local.length) {
+            usingDefaultPhotos = false;
             await Promise.all(local.map((name) => loadPhoto(`./images/${name}`)));
         } else {
+            usingDefaultPhotos = true;
             await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
         }
     }
 
     if (photoCount() === 0) {
+        usingDefaultPhotos = true;
         console.info('[tree] 未加载到任何照片，已挂上占位图。把照片放进 ./images/ 并列进 manifest.json 即可替换。');
         for (let i = 0; i < CONFIG.photos.placeholderCount; i++) {
             addPhotoToScene(createPlaceholderTexture(i));
@@ -169,46 +269,39 @@ export function updatePhotoLayout() {
 
 /** 清空当前场景照片并按新顺序加载（用于自助下单页实时预览）。 */
 export async function replacePhotosFromUrls(urls) {
-    // 清理旧照片网格与粒子记录
-    for (let i = particleSystem.length - 1; i >= 0; i--) {
-        if (particleSystem[i].type === 'PHOTO') {
-            const group = particleSystem[i].mesh;
-            photoMeshGroup.remove(group);
-            group.traverse((child) => {
-                if (child.isMesh && child.material?.map) {
-                    child.material.map.dispose();
-                    child.material.dispose();
-                    child.geometry?.dispose();
-                }
-            });
-            particleSystem.splice(i, 1);
-        }
-    }
-
+    clearAllPhotos();
     if (Array.isArray(urls) && urls.length) {
+        usingDefaultPhotos = false;
         await Promise.all(urls.slice(0, CONFIG.photos.maxCount).map((u) => loadPhoto(u)));
     } else {
+        usingDefaultPhotos = true;
         await Promise.all(CONFIG.preload.fallbackImages.map((url) => loadPhoto(url)));
     }
     updatePhotoLayout();
 }
 
-export function handleImageUpload(event) {
-    const files = Array.from(event.target.files || []).filter((f) => f.type.startsWith('image/'));
-    event.target.value = '';
+export function importPhotoFiles(fileList) {
+    const files = sortFilesNaturally(Array.from(fileList || []).filter(isImageFile));
+    if (!files.length) return { added: 0, totalFound: 0, limitHit: false };
 
-    if (!files.length) return;
+    // 首次导入自己的照片/文件夹时，自动清掉默认示例图，避免混在一起
+    if (usingDefaultPhotos) {
+        clearAllPhotos();
+        usingDefaultPhotos = false;
+    }
 
     const room = CONFIG.photos.maxCount - photoCount();
     if (room <= 0) {
         console.warn(`[tree] 已达到 ${CONFIG.photos.maxCount} 张上限，忽略本次选择`);
-        return;
+        return { added: 0, totalFound: files.length, limitHit: true };
     }
+
+    const batch = files.slice(0, room);
     if (files.length > room) {
         console.warn(`[tree] 选中 ${files.length} 张，只加载前 ${room} 张（上限 ${CONFIG.photos.maxCount}）`);
     }
 
-    files.slice(0, room).forEach((file) => {
+    batch.forEach((file) => {
         const url = URL.createObjectURL(file);
         textureLoader.load(
             url,
@@ -224,4 +317,12 @@ export function handleImageUpload(event) {
             }
         );
     });
+
+    return { added: batch.length, totalFound: files.length, limitHit: files.length > room };
+}
+
+export function handleImageUpload(event) {
+    const result = importPhotoFiles(event.target.files);
+    event.target.value = '';
+    return result;
 }

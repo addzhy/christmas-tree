@@ -7,7 +7,7 @@
     <meta name="description" content="手势隔空操控的 3D 粒子圣诞树：握拳聚成树、比耶变爱心、照片像电影一样环绕，支持免费上传照片实时试玩。">
     <meta name="theme-color" content="#0b0510">
     <link rel="stylesheet" href="../css/fonts.css">
-    <link rel="stylesheet" href="./style.css?v=6">
+    <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
     <div class="studio-shell">
@@ -59,8 +59,13 @@
                     <label class="upload-dropzone" id="dropzone">
                         <input type="file" id="photo-input" accept="image/*" multiple>
                         <div class="dropzone-icon" aria-hidden="true">✦</div>
-                        <div class="dropzone-title">点这里选照片，或者直接拖进来</div>
-                        <div class="dropzone-hint">传完马上就能在旁边看到 3D 效果 · 照片只存在你手机里加密，我这边看不到原图</div>
+                        <div class="dropzone-title">点这里选照片，或把照片 / 整个文件夹直接拖进来</div>
+                        <div class="dropzone-hint">传完马上就能在旁边看到 3D 效果 · 照片只在本地加密，我这边看不到原图</div>
+                    </label>
+
+                    <label class="folder-upload-btn" id="folder-upload-btn">
+                        <input type="file" id="folder-input" webkitdirectory directory multiple>
+                        <span>📁 电脑端快捷导入：选择整个照片文件夹</span>
                     </label>
 
                     <div class="thumb-grid" id="thumb-grid" hidden></div>
@@ -216,6 +221,6 @@
     <div class="toast" id="toast" hidden></div>
 
     <script src="./vendor/qrcode.js"></script>
-    <script type="module" src="./app.js?v=6"></script>
+    <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@ const els = {
     frame: document.getElementById('preview-frame'),
     brandBadge: document.getElementById('brand-badge'),
     photoInput: document.getElementById('photo-input'),
+    folderInput: document.getElementById('folder-input'),
     dropzone: document.getElementById('dropzone'),
     thumbGrid: document.getElementById('thumb-grid'),
     photoCounter: document.getElementById('photo-counter'),
@@ -169,9 +170,88 @@ async function compressImageToJpeg(file) {
     };
 }
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|bmp|avif|jfif|heic|heif)$/i;
+
+function isImageFile(file) {
+    if (!file || !file.name) return false;
+    const baseName = file.name.split('/').pop() || '';
+    if (baseName.startsWith('.')) return false;
+    if (file.type && file.type.startsWith('image/')) return true;
+    return IMAGE_EXT_RE.test(baseName);
+}
+
+function sortFilesNaturally(files) {
+    return files.sort((a, b) => {
+        const keyA = a.webkitRelativePath || a.name || '';
+        const keyB = b.webkitRelativePath || b.name || '';
+        return keyA.localeCompare(keyB, 'zh-CN', { numeric: true, sensitivity: 'base' });
+    });
+}
+
+function readAllDirectoryEntries(reader) {
+    return new Promise((resolve) => {
+        const all = [];
+        const readNext = () => {
+            reader.readEntries(
+                (batch) => {
+                    if (!batch.length) {
+                        resolve(all);
+                        return;
+                    }
+                    all.push(...batch);
+                    readNext();
+                },
+                () => resolve(all)
+            );
+        };
+        readNext();
+    });
+}
+
+async function collectEntryFiles(entry, out) {
+    if (!entry) return;
+    if (entry.isFile) {
+        await new Promise((resolve) => {
+            entry.file(
+                (file) => {
+                    out.push(file);
+                    resolve();
+                },
+                () => resolve()
+            );
+        });
+        return;
+    }
+    if (entry.isDirectory) {
+        const entries = await readAllDirectoryEntries(entry.createReader());
+        for (const child of entries) {
+            await collectEntryFiles(child, out);
+        }
+    }
+}
+
+async function extractFilesFromDataTransfer(dataTransfer) {
+    const items = Array.from(dataTransfer?.items || []);
+    const entries = items
+        .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+    if (entries.length) {
+        const collected = [];
+        for (const entry of entries) {
+            await collectEntryFiles(entry, collected);
+        }
+        if (collected.length) return collected;
+    }
+    return Array.from(dataTransfer?.files || []);
+}
+
 async function handleFiles(fileList) {
-    const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
-    if (!incoming.length) return;
+    const incoming = sortFilesNaturally(Array.from(fileList || []).filter(isImageFile));
+    if (!incoming.length) {
+        showToast('这里面没有找到可导入的图片');
+        return;
+    }
 
     const room = ORDER_CONFIG.maxPhotos - state.photos.length;
     if (room <= 0) {
@@ -180,12 +260,15 @@ async function handleFiles(fileList) {
     }
 
     const batch = incoming.slice(0, room);
-    showToast(`正在处理 ${batch.length} 张照片…`, 1500);
+    const truncated = incoming.length > room;
+    showToast(`正在导入 ${batch.length} 张照片…`, 1500);
 
+    let added = 0;
     for (const file of batch) {
         try {
             const item = await compressImageToJpeg(file);
             state.photos.push(item);
+            added++;
         } catch (err) {
             console.warn('[order] 图片处理失败', file.name, err);
         }
@@ -193,6 +276,15 @@ async function handleFiles(fileList) {
 
     renderThumbs();
     syncPhotosToPreview();
+
+    if (added > 0) {
+        showToast(
+            truncated
+                ? `文件夹里共 ${incoming.length} 张图，已按顺序导入前 ${added} 张（上限 ${ORDER_CONFIG.maxPhotos} 张）`
+                : `已导入 ${added} 张照片`,
+            2600
+        );
+    }
 }
 
 function renderThumbs() {
@@ -553,15 +645,21 @@ function bindEvents() {
         e.target.value = '';
     });
 
+    els.folderInput?.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+        e.target.value = '';
+    });
+
     els.dropzone.addEventListener('dragover', (e) => {
         e.preventDefault();
         els.dropzone.classList.add('drag-over');
     });
     els.dropzone.addEventListener('dragleave', () => els.dropzone.classList.remove('drag-over'));
-    els.dropzone.addEventListener('drop', (e) => {
+    els.dropzone.addEventListener('drop', async (e) => {
         e.preventDefault();
         els.dropzone.classList.remove('drag-over');
-        handleFiles(e.dataTransfer.files);
+        const files = await extractFilesFromDataTransfer(e.dataTransfer);
+        handleFiles(files);
     });
 
     els.inputTitle.addEventListener('input', () => {

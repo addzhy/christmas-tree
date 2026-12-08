@@ -111,7 +111,7 @@ export class Particle {
         return out;
     }
 
-    update(dt, mode, focusTargetMesh, heartBursting = false, introProgress = 1) {
+    update(dt, mode, focusTargetMesh, heartBursting = false, introProgress = 1, introGrowY = 30) {
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
@@ -176,9 +176,8 @@ export class Particle {
 
         let introGate = 1;
         if (introProgress < 1 && mode === 'TREE') {
-            const waveY = -14.5 + 30.0 * introProgress;
-            const span = this.type === 'PHOTO' ? 3.5 : 2.2;
-            introGate = THREE.MathUtils.smoothstep(waveY, this.posTree.y - 1.0, this.posTree.y + span);
+            const span = this.type === 'PHOTO' ? 2.8 : 1.8;
+            introGate = THREE.MathUtils.smoothstep(introGrowY, this.posTree.y - 0.6, this.posTree.y + span);
         }
 
         const desiredScale = this.targetScale(mode, isFocused, heartBursting) * introGate;
@@ -221,7 +220,7 @@ export class Particle {
 }
 
 /** 每帧更新全部粒子，最后统一提交实例矩阵。 */
-export function updateParticles(dt, mode, focusTarget, heartBursting = false, introProgress = 1) {
-    for (const p of particleSystem) p.update(dt, mode, focusTarget, heartBursting, introProgress);
+export function updateParticles(dt, mode, focusTarget, heartBursting = false, introProgress = 1, introGrowY = 30) {
+    for (const p of particleSystem) p.update(dt, mode, focusTarget, heartBursting, introProgress, introGrowY);
     for (const m of instancedMeshes) m.instanceMatrix.needsUpdate = true;
 }

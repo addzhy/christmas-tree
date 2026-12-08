@@ -13,15 +13,18 @@ import { createCaneTexture, createSparkleTexture, damp } from './utils.js';
 import {
     createGarlandCurve,
     createHeartOrbitCurve,
+    getTreeTopY,
     sampleCanopyParticle,
     sampleHeartPoint,
 } from './treeShape.js';
 
+const _tmpFlakePos = new THREE.Vector3();
+const _tmpFlakeTan = new THREE.Vector3();
+
 let starGroup = null;
 let starMesh = null;
-let starHalo = null;
-let starFlareMat = null;
-let introFlake = null;
+let starLight = null;
+let starFlying = false;
 let canopyPoints = null;
 let garlandCurve = null;
 let garlandTube = null;
@@ -146,6 +149,7 @@ function createCanopyParticles(sparkleTex) {
             uScatter: { value: 0 },
             uHeart: { value: 0 },
             uIntro: { value: 0 },
+            uGrowY: { value: 30.0 },
             uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
             uMap: { value: sparkleTex },
         },
@@ -161,6 +165,7 @@ function createCanopyParticles(sparkleTex) {
             uniform float uScatter;
             uniform float uHeart;
             uniform float uIntro;
+            uniform float uGrowY;
             uniform float uPixelRatio;
 
             varying vec3 vColor;
@@ -170,16 +175,18 @@ function createCanopyParticles(sparkleTex) {
                 vec3 basePos = mix(position, aHeartPos, uHeart);
                 vec3 pos = mix(basePos, aScatterPos, uScatter);
 
-                // 开场动画：自下而上螺旋旋入点亮波前
-                float waveY = mix(-14.5, 15.8, uIntro);
-                float reveal = smoothstep(waveY + 2.0, waveY - 3.2, position.y);
-                float flash = exp(-pow((position.y - waveY) * 0.52, 2.0)) * (1.0 - smoothstep(0.84, 1.0, uIntro));
+                // 开场动画：紧跟大雪花高度自下而上渐次浮现（严格保持 edge0 < edge1，确保各端 GPU 表现一致）
+                float reveal = 1.0 - smoothstep(uGrowY - 2.8, uGrowY + 1.4, position.y);
+                reveal = mix(reveal, 1.0, smoothstep(0.98, 1.0, uIntro));
+                float flash = exp(-pow((position.y - uGrowY) * 0.55, 2.0))
+                            * smoothstep(0.01, 0.08, uIntro)
+                            * (1.0 - smoothstep(0.88, 1.0, uIntro));
 
-                float swirlAngle = (1.0 - reveal) * 1.15;
+                float swirlAngle = (1.0 - reveal) * 0.42;
                 float cs = cos(swirlAngle);
                 float sn = sin(swirlAngle);
                 vec2 swirledXZ = mat2(cs, -sn, sn, cs) * pos.xz;
-                pos.xz = mix(pos.xz, swirledXZ * (1.0 + (1.0 - reveal) * 0.28), 1.0 - uScatter);
+                pos.xz = mix(pos.xz, swirledXZ * (1.0 + (1.0 - reveal) * 0.14), 1.0 - uScatter);
 
                 // 雪松枝叶微风轻拂 + 呼吸起伏
                 float treeWeight = (1.0 - uScatter) * (1.0 - uHeart);
@@ -230,42 +237,23 @@ function createCanopyParticles(sparkleTex) {
 
 /* ---------- 2. 与树枝自然融合的柔光螺旋细丝（自下而上绘制轨迹） + 地面星河涟漪 ---------- */
 
+export function getIntroFlakePosition(traceProgress, out = new THREE.Vector3()) {
+    if (!garlandCurve) return out.set(0, getTreeTopY(), 0);
+    return garlandCurve.getPointAt(THREE.MathUtils.clamp(traceProgress, 0, 1), out);
+}
+
 function createSpiralStardustRibbon(sparkleTex) {
-    // 曲线从冰面外圈收拢，紧贴树枝外缘（+0.08 贴合枝梢，绝不悬空割裂）盘旋 7.0 圈向上直达树顶
-    const pts = [];
-    const floorSteps = 80;
-    const treeSteps = 260;
-    const loops = 7.0;
-    const baseY = -CONFIG.particles.treeHeight / 2 - 0.35;
-    const startFloorR = CONFIG.particles.treeRadius + 0.12;
+    // 统一使用 treeShape.js 中的螺旋外型曲线，确保大雪花飞行轨迹与圣诞树外型光丝 100% 重合
+    garlandCurve = createGarlandCurve();
 
-    for (let j = 0; j < floorSteps; j++) {
-        const v = 1.0 - j / floorSteps;
-        const angle = -v * Math.PI * 2 * 1.5;
-        const r = startFloorR + v * 9.0;
-        const y = baseY - Math.sin(v * Math.PI) * 0.10;
-        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
-    }
-    for (let i = 0; i <= treeSteps; i++) {
-        const u = i / treeSteps;
-        const t = 0.02 + u * 0.95;
-        const angle = u * Math.PI * 2 * loops;
-        const tierWave = 1.0 + 0.04 * Math.sin(t * Math.PI * 22);
-        const r = Math.pow(Math.max(0, 1 - t * 0.97), 1.08) * CONFIG.particles.treeRadius * tierWave + 0.08;
-        const y = t * CONFIG.particles.treeHeight - CONFIG.particles.treeHeight / 2;
-        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
-    }
-
-    garlandCurve = new THREE.CatmullRomCurve3(pts);
-
-    // 纤细柔和、随主题调色的星纱细丝（开场绘线时稍亮，树冠点亮后自然融进枝叶中不割裂）
-    const tubeGeo = new THREE.TubeGeometry(garlandCurve, 340, 0.019, 6, false);
+    // 纤细柔和、随主题调色的星纱细丝（开场绘线时清晰柔亮，树冠点亮后自然融进枝叶中不割裂）
+    const tubeGeo = new THREE.TubeGeometry(garlandCurve, 360, 0.018, 6, false);
     garlandTotalIndices = tubeGeo.index ? tubeGeo.index.count : tubeGeo.attributes.position.count;
     const ribbonTint = new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(CONFIG.colors.pearlBlush), 0.55);
     const tubeMat = new THREE.MeshBasicMaterial({
         color: ribbonTint,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.20,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
     });
@@ -345,7 +333,9 @@ function createSpiralStardustRibbon(sparkleTex) {
                 vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
                 gl_Position = projectionMatrix * mvPosition;
 
-                float reveal = smoothstep(uIntro + 0.05, uIntro - 0.14, aProgress);
+                float reveal = 1.0 - smoothstep(uIntro - 0.10, uIntro + 0.015, aProgress);
+                reveal = mix(reveal, 1.0, smoothstep(0.96, 1.0, uIntro));
+                reveal *= smoothstep(0.0, 0.02, uIntro);
                 float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
                 vPulse = (0.42 + 0.48 * wave) * reveal;
                 vProgress = aProgress;
@@ -564,25 +554,28 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
 
     const t = clock.elapsedTime;
     const traceProgress = introFx ? introFx.traceProgress : 1;
-    const topperJumpY = introFx ? introFx.topperJumpY : 0;
-    const topperScale = introFx ? introFx.topperScale : 1;
-    const topperSpin = introFx ? introFx.topperSpin : 0;
-    const flakeActive = Boolean(introFx && introFx.flakeActive);
+    const growY = introFx ? introFx.growY : 30.0;
+    const isFlying = Boolean(introFx && introFx.isFlying);
+    const hoverBob = introFx ? (introFx.hoverBob || 0) : 0;
+    const settleScale = introFx ? (introFx.settleScale || 1) : 1;
 
     if (canopyPoints) {
         canopyPoints.material.uniforms.uTime.value = t;
         canopyPoints.material.uniforms.uScatter.value = scatterProgress;
         canopyPoints.material.uniforms.uHeart.value = heartProgress;
         canopyPoints.material.uniforms.uIntro.value = introProgress;
+        canopyPoints.material.uniforms.uGrowY.value = growY;
     }
 
     if (garlandTube) {
-        const drawCount = Math.floor(garlandTotalIndices * THREE.MathUtils.clamp(traceProgress, 0, 1));
+        // 光丝尾端止于 0.978（刚好收在树尖大雪花正下方，不穿模）
+        const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.978);
+        const drawCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
         garlandTube.geometry.setDrawRange(0, drawCount);
         garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
-        // 开场绘线时稍显清晰，树冠点亮后柔化至 0.23 与枝叶浑然一体不割裂
-        const baseAlpha = THREE.MathUtils.lerp(0.42, 0.23, introProgress);
-        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.04 * Math.sin(t * 2.0));
+        // 开场大雪花绘线时柔和清晰，树冠自下而上点亮后自然融进枝叶中
+        const baseAlpha = THREE.MathUtils.lerp(0.40, 0.20, introProgress);
+        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.03 * Math.sin(t * 2.0));
     }
 
     if (garlandPoints) {
@@ -592,20 +585,6 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         garlandPoints.material.uniforms.uIntro.value = traceProgress;
     }
 
-    // 开场精灵雪花沿螺旋轨迹自下而上飞舞，轨迹化作流光线
-    if (introFlake && garlandCurve) {
-        introFlake.visible = flakeActive && mode === 'TREE';
-        if (introFlake.visible) {
-            const u = THREE.MathUtils.clamp(traceProgress, 0.001, 0.999);
-            const pt = garlandCurve.getPointAt(u);
-            introFlake.position.copy(pt);
-            introFlake.lookAt(camera.position);
-            introFlake.rotation.z += t * 3.2;
-            const s = 0.55 * Math.sin(Math.min(1, u * 6) * Math.PI * 0.5) * (1 - Math.max(0, (u - 0.92) / 0.08));
-            introFlake.scale.setScalar(Math.max(0.01, s));
-        }
-    }
-
     if (heartOrbitRing) {
         const orbitAlpha = heartProgress * (1.0 - scatterProgress);
         heartOrbitRing.visible = orbitAlpha > 0.01;
@@ -613,20 +592,38 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (baseGroup && baseRippleMat) {
-        baseGroup.visible = treeVisibility > 0.01 && traceProgress > 0.02;
-        const baseGate = THREE.MathUtils.smoothstep(traceProgress, 0.0, 0.25);
+        baseGroup.visible = treeVisibility > 0.01 && traceProgress > 0.005;
+        const baseGate = THREE.MathUtils.smoothstep(traceProgress, 0.0, 0.16);
         baseRippleMat.uniforms.uTime.value = t;
         baseRippleMat.uniforms.uOpacity.value = treeVisibility * baseGate;
     }
 
+    // 树顶大雪花本体：开场亲自从底部盘旋上升绘出树形，最后稳稳落位树尖
     if (starGroup) {
-        const baseY = CONFIG.particles.treeHeight / 2 + 1.15;
-        starGroup.position.y = baseY + topperJumpY;
-        const desiredStar = targetVis * topperScale;
-        const curScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(10.0, dt));
+        starFlying = isFlying && mode === 'TREE';
+        if (starFlying && garlandCurve) {
+            const u = THREE.MathUtils.clamp(traceProgress, 0, 1);
+            garlandCurve.getPointAt(u, _tmpFlakePos);
+            _tmpFlakePos.y += hoverBob;
+            starGroup.position.copy(_tmpFlakePos);
+
+            garlandCurve.getTangentAt(u, _tmpFlakeTan);
+            starGroup.lookAt(camera.position);
+            // 飞行中随切线轻微侧倾与呼吸摆动，让立体冰晶切面自然折射光影
+            const bankAmt = Math.sin(Math.min(1, u * 4.5) * Math.PI * 0.5) * (1 - Math.max(0, (u - 0.88) / 0.12));
+            starGroup.rotateY((_tmpFlakeTan.x * 0.34 + Math.sin(t * 1.35) * 0.16) * bankAmt + Math.sin(t * 0.85) * 0.22 * (1 - bankAmt));
+            starGroup.rotateX((-_tmpFlakeTan.y * 0.30 + 0.10) * bankAmt);
+        } else {
+            starGroup.position.set(0, getTreeTopY(), 0);
+        }
+
+        const desiredStar = targetVis * settleScale;
+        const curScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(9.0, dt));
         starGroup.scale.setScalar(Math.max(0.001, curScale));
         starGroup.visible = curScale > 0.02;
-        starGroup.userData.extraSpin = topperSpin;
+        if (starLight) {
+            starLight.intensity = curScale * (starFlying ? 1.75 : 1.2);
+        }
     }
 }
 
@@ -649,31 +646,28 @@ function makeInstancedMesh(geometry, material, count) {
     return registerInstancedMesh(mesh);
 }
 
-/* ---------- 5. 树顶晶莹冰霜雪花冠 ---------- */
+/* ---------- 5. 树顶晶莹立体冰晶雪花冠（纯净切面质感，无厚重光晕贴图） ---------- */
 
 export function updateStar() {
     if (!starGroup || !starGroup.visible) return;
 
-    starGroup.lookAt(camera.position);
-
     const t = clock.elapsedTime;
+    if (!starFlying) {
+        // 落位树尖后朝向镜头并带细微立体摆动，让多面冰晶持续折射星光
+        starGroup.lookAt(camera.position);
+        starGroup.rotateY(Math.sin(t * 0.72) * 0.26);
+        starGroup.rotateX(Math.cos(t * 0.54) * 0.12);
+    }
+
     if (starMesh) {
-        // 雪花绕自身中心优雅缓慢旋舞，开场蹦跳时附加轻快旋转
-        starMesh.rotation.z = t * 0.26 + (starGroup.userData.extraSpin || 0);
+        starMesh.rotation.z = t * (starFlying ? 0.85 : 0.24);
+        const shimmer = Math.sin(t * 1.9);
         starMesh.traverse((child) => {
             if (child.isMesh && child.material?.emissiveIntensity !== undefined) {
-                child.material.emissiveIntensity = 0.36 + 0.12 * Math.sin(t * 2.0);
+                const base = child.userData.baseEmissive ?? 0.20;
+                child.material.emissiveIntensity = base + 0.06 * shimmer;
             }
         });
-    }
-    if (starHalo) {
-        const s = 1 + 0.06 * Math.sin(t * 2.1);
-        starHalo.scale.setScalar(s);
-        starHalo.material.opacity = 0.14 + 0.06 * Math.sin(t * 2.1);
-        starHalo.rotation.z = -t * 0.12;
-    }
-    if (starFlareMat) {
-        starFlareMat.uniforms.uTime.value = t;
     }
 }
 
@@ -681,165 +675,114 @@ function createStar() {
     const group = new THREE.Group();
     const flake = new THREE.Group();
 
-    // 晶莹冰霜水晶材质：克制自发光，保证六角雪花每一根细枝清晰不糊白
+    // 纯净通透的立体冰晶切面材质：低自发光 + 高清漆折射 + 平面切面高光，去掉一切厚重平面光晕
     const crystalMat = new THREE.MeshPhysicalMaterial({
-        color: 0xeaf4ff,
-        emissive: CONFIG.colors.pearlBlush,
-        emissiveIntensity: 0.38,
-        metalness: 0.22,
-        roughness: 0.14,
+        color: 0xf4f9ff,
+        emissive: new THREE.Color(CONFIG.colors.pearlBlush),
+        emissiveIntensity: 0.18,
+        metalness: 0.14,
+        roughness: 0.06,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.10,
+        clearcoatRoughness: 0.04,
+        ior: 1.52,
+        reflectivity: 1.0,
+        envMapIntensity: 2.1,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.86,
+        flatShading: true,
     });
 
     const coreMat = new THREE.MeshPhysicalMaterial({
-        color: 0xf4f8ff,
-        emissive: CONFIG.colors.blushPink,
-        emissiveIntensity: 0.45,
-        metalness: 0.28,
-        roughness: 0.12,
+        color: 0xffffff,
+        emissive: new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(0xffffff), 0.45),
+        emissiveIntensity: 0.30,
+        metalness: 0.20,
+        roughness: 0.05,
         clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        ior: 1.55,
+        reflectivity: 1.0,
+        envMapIntensity: 2.4,
+        transparent: true,
+        opacity: 0.94,
+        flatShading: true,
     });
 
-    // 中心六角冰晶核
-    const centerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.30, 0), coreMat);
-    centerCore.scale.set(1, 1, 0.55);
-    flake.add(centerCore);
+    // 双层错位多面体中心冰晶核，营造钻石般的立体折射感
+    const centerOuter = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), coreMat);
+    centerOuter.scale.set(1, 1, 0.58);
+    centerOuter.userData.baseEmissive = 0.30;
+    flake.add(centerOuter);
 
-    // 6 条对称主雪花冰棱 + 每条主棱上两对 V 形细羽分叉 + 棱尖小冰晶
-    const armGeo = new THREE.CylinderGeometry(0.022, 0.062, 1.38, 6);
-    const branchGeoBig = new THREE.CylinderGeometry(0.014, 0.036, 0.52, 5);
-    const branchGeoSmall = new THREE.CylinderGeometry(0.012, 0.028, 0.34, 5);
-    const tipGemGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const centerInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), crystalMat);
+    centerInner.scale.set(1, 1, 0.72);
+    centerInner.rotation.z = Math.PI / 6;
+    centerInner.userData.baseEmissive = 0.20;
+    flake.add(centerInner);
+
+    // 6 条纤细六棱冰晶主枝 + 三级对称羽状分叉 + 多面菱形冰晶尖端 + 立体六边形冰晶连桥
+    const armGeo = new THREE.CylinderGeometry(0.018, 0.054, 1.44, 6);
+    const branchGeoBig = new THREE.CylinderGeometry(0.012, 0.033, 0.54, 6);
+    const branchGeoMid = new THREE.CylinderGeometry(0.010, 0.025, 0.36, 6);
+    const branchGeoTip = new THREE.CylinderGeometry(0.008, 0.018, 0.20, 6);
+    const tipGemGeo = new THREE.OctahedronGeometry(0.115, 0);
+    const strutGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.45, 6);
 
     for (let i = 0; i < 6; i++) {
         const armGroup = new THREE.Group();
         armGroup.rotation.z = (i * Math.PI) / 3;
 
         const mainArm = new THREE.Mesh(armGeo, crystalMat);
-        mainArm.position.y = 0.69;
+        mainArm.position.y = 0.72;
+        mainArm.userData.baseEmissive = 0.18;
         armGroup.add(mainArm);
 
         [-1, 1].forEach((side) => {
             const b1 = new THREE.Mesh(branchGeoBig, crystalMat);
-            b1.position.set(side * 0.19, 0.68, 0);
+            b1.position.set(side * 0.19, 0.62, 0);
             b1.rotation.z = -side * (Math.PI / 3.2);
+            b1.userData.baseEmissive = 0.18;
             armGroup.add(b1);
 
-            const b2 = new THREE.Mesh(branchGeoSmall, crystalMat);
-            b2.position.set(side * 0.13, 1.04, 0);
+            const b2 = new THREE.Mesh(branchGeoMid, crystalMat);
+            b2.position.set(side * 0.14, 0.98, 0);
             b2.rotation.z = -side * (Math.PI / 3.2);
+            b2.userData.baseEmissive = 0.18;
             armGroup.add(b2);
+
+            const b3 = new THREE.Mesh(branchGeoTip, crystalMat);
+            b3.position.set(side * 0.085, 1.24, 0);
+            b3.rotation.z = -side * (Math.PI / 3.4);
+            b3.userData.baseEmissive = 0.18;
+            armGroup.add(b3);
         });
 
         const tipGem = new THREE.Mesh(tipGemGeo, coreMat);
-        tipGem.position.y = 1.38;
-        tipGem.scale.set(0.8, 1.2, 0.5);
+        tipGem.position.y = 1.44;
+        tipGem.scale.set(0.72, 1.32, 0.56);
+        tipGem.userData.baseEmissive = 0.30;
         armGroup.add(tipGem);
+
+        // 3D 冰晶内环连桥（替代生硬的平面圆环贴片）
+        const strut = new THREE.Mesh(strutGeo, crystalMat);
+        const midAngle = Math.PI / 6;
+        const ringR = 0.44;
+        strut.position.set(Math.sin(midAngle) * ringR * 0.866, Math.cos(midAngle) * ringR * 0.866, 0);
+        strut.rotation.z = Math.PI / 3;
+        strut.userData.baseEmissive = 0.18;
+        armGroup.add(strut);
 
         flake.add(armGroup);
     }
 
-    // 细六边形冰晶内环连接 6 条主棱
-    const hexRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.47, 6),
-        new THREE.MeshBasicMaterial({
-            color: CONFIG.colors.pearlBlush,
-            transparent: true,
-            opacity: 0.32,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-        })
-    );
-    flake.add(hexRing);
-
-    // 雪花周围微弱冰霜星尘点缀
-    const sparkCount = 20;
-    const sparkPos = new Float32Array(sparkCount * 3);
-    for (let i = 0; i < sparkCount; i++) {
-        const a = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.2;
-        const r = 0.65 + Math.random() * 1.15;
-        sparkPos[i * 3] = Math.cos(a) * r;
-        sparkPos[i * 3 + 1] = Math.sin(a) * r;
-        sparkPos[i * 3 + 2] = (Math.random() - 0.5) * 0.35;
-    }
-    const sparkGeo = new THREE.BufferGeometry();
-    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-    const sparkMat = new THREE.PointsMaterial({
-        color: CONFIG.colors.pearlBlush,
-        size: 0.12,
-        transparent: true,
-        opacity: 0.40,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-    });
-    flake.add(new THREE.Points(sparkGeo, sparkMat));
-
     starMesh = flake;
     group.add(flake);
 
-    // 柔和六角冰霜光晕环
-    const haloGeo = new THREE.RingGeometry(1.42, 1.54, 6);
-    const haloMat = new THREE.MeshBasicMaterial({
-        color: CONFIG.colors.pearlBlush,
-        transparent: true,
-        opacity: 0.14,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-    });
-    starHalo = new THREE.Mesh(haloGeo, haloMat);
-    group.add(starHalo);
+    // 极轻柔的局部真实点光源，用于照亮附近松枝尖端与自身切面，绝不产生糊白光斑
+    starLight = new THREE.PointLight(CONFIG.colors.pearlBlush, 1.25, 9.5);
+    group.add(starLight);
 
-    // 精致克制的光学十字星芒镜头光晕（压低中心核心亮度，只留纤细锐利星芒）
-    starFlareMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0 },
-            uColor: { value: new THREE.Color(CONFIG.colors.pearlBlush) },
-        },
-        vertexShader: `
-            varying vec2 vUv;
-            void main() {
-                vUv = uv;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            }
-        `,
-        fragmentShader: `
-            uniform float uTime;
-            uniform vec3 uColor;
-            varying vec2 vUv;
-
-            void main() {
-                vec2 p = (vUv - 0.5) * 2.0;
-                float r = length(p);
-                if (r > 1.0) discard;
-                float pulse = 0.90 + 0.10 * sin(uTime * 2.2);
-                float rayH = exp(-abs(p.y) * 32.0) * exp(-abs(p.x) * 2.4) * 0.58;
-                float rayV = exp(-abs(p.x) * 32.0) * exp(-abs(p.y) * 2.6) * 0.54;
-                vec2 rot = vec2(p.x * 0.707 - p.y * 0.707, p.x * 0.707 + p.y * 0.707);
-                float rayD = (exp(-abs(rot.y) * 36.0) * exp(-abs(rot.x) * 4.5) + exp(-abs(rot.x) * 36.0) * exp(-abs(rot.y) * 4.5)) * 0.22;
-                float core = exp(-r * r * 18.0) * 0.22;
-                float intensity = (rayH + rayV + rayD + core) * pulse;
-                gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.45), clamp(intensity, 0.0, 0.54));
-            }
-        `,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-    });
-    const flareMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), starFlareMat);
-    flareMesh.position.z = -0.15;
-    group.add(flareMesh);
-
-    // 克隆一朵轻巧发光的引导雪花精灵，用于开场沿圣诞树螺旋轨道上升绘线
-    introFlake = flake.clone();
-    introFlake.visible = false;
-    mainGroup.add(introFlake);
-
-    group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.15, 0);
+    group.position.set(0, getTreeTopY(), 0);
     return group;
 }
 

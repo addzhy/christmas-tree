@@ -153,16 +153,60 @@ export function sampleCanopyParticle(index, total) {
     };
 }
 
-export function createGarlandCurve(loops = 4.8, steps = 220, phaseShift = 0, radiusPad = 0.28) {
+export function getTreeTopY() {
+    return CONFIG.particles.treeHeight / 2 + 1.15;
+}
+
+/**
+ * 圣诞树外型螺旋轨迹曲线（大雪花本体开场飞行轨道 + 柔光外型细丝）：
+ * 1. 从冰湖近景右前方缓缓滑入树底外缘（给开场特写留出干净空间）
+ * 2. 贴合 11 层雪松枝叶轮廓自下而上盘旋 5.5 圈
+ * 3. 最后收拢优雅落位到树尖雪花冠中心 (0, getTreeTopY(), 0)
+ */
+export function createGarlandCurve(loops = 5.5, floorSteps = 44, treeSteps = 260, crownSteps = 36) {
     const pts = [];
-    for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const t = lerp(0.05, 0.95, u);
-        const angle = phaseShift + u * Math.PI * 2 * loops;
-        const r = treeOuterRadius(t) + radiusPad;
+    const baseY = -CONFIG.particles.treeHeight / 2 - 0.35;
+    const startAngle = Math.PI * 0.35;
+    const entryTurns = 0.62;
+    const entryEndAngle = startAngle + Math.PI * 2 * entryTurns;
+    const bottomTreeR = treeOuterRadius(0) + 0.12;
+    const startR = CONFIG.particles.treeRadius + 3.2;
+
+    // 1. 底部冰湖滑入段：从底部外侧轻盈旋入树脚
+    for (let j = 0; j < floorSteps; j++) {
+        const u = j / floorSteps;
+        const easeU = u * u * (3 - 2 * u);
+        const angle = lerp(startAngle, entryEndAngle, u);
+        const r = lerp(startR, bottomTreeR, easeU);
+        const y = lerp(baseY + 0.55, yOf(0.0), easeU) - Math.sin(u * Math.PI) * 0.18;
+        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+    }
+
+    // 2. 贴合树冠轮廓的自下而上盘旋段
+    const topT = 0.96;
+    for (let i = 0; i <= treeSteps; i++) {
+        const u = i / treeSteps;
+        const t = u * topT;
+        const angle = entryEndAngle + u * Math.PI * 2 * loops;
+        const r = treeOuterRadius(t) + 0.12;
         const y = yOf(t);
         pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
     }
+
+    // 3. 树尖收拢落位段：平滑旋入正中心树尖位置
+    const spiralEndAngle = entryEndAngle + Math.PI * 2 * loops;
+    const endR = treeOuterRadius(topT) + 0.12;
+    const startCrownY = yOf(topT);
+    const topY = getTreeTopY();
+    for (let k = 1; k <= crownSteps; k++) {
+        const c = k / crownSteps;
+        const easeC = c * c * (3 - 2 * c);
+        const angle = spiralEndAngle + c * Math.PI * 0.9;
+        const r = lerp(endR, 0, Math.pow(c, 0.85));
+        const y = lerp(startCrownY, topY, easeC);
+        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+    }
+
     return new THREE.CatmullRomCurve3(pts);
 }
 

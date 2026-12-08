@@ -245,33 +245,30 @@ function setupSkyBackdrop() {
                 vec3 col = mix(uHorizon, uMid, smoothstep(0.10, 0.50, h));
                 col = mix(col, uZenith, smoothstep(0.46, 0.90, h));
 
-                // 参考图同款：高空流动的双色北欧极光帷幕（翠绿 + 紫罗兰/粉紫双带，带竖向光线褶皱）
+                // 柔焦宽幅夜空云纱极光（az 倍率严格使用整数，彻底消除 360° 穹顶接缝竖线）
                 float az = atan(d.x, d.z);
-                float waveA = sin(az * 2.4 + uTime * 0.14) * 0.14 + sin(az * 5.2 - uTime * 0.18) * 0.06;
-                float waveB = cos(az * 2.1 - uTime * 0.12 + 1.4) * 0.15 + sin(az * 4.6 + uTime * 0.16) * 0.06;
+                float waveA = sin(az * 2.0 + uTime * 0.11) * 0.12 + sin(az * 4.0 - uTime * 0.14) * 0.05;
+                float waveB = cos(az * 2.0 - uTime * 0.10 + 1.4) * 0.13 + sin(az * 3.0 + uTime * 0.12) * 0.05;
 
-                float bandA = exp(-pow((d.y - 0.36 - waveA) * 5.2, 2.0));
-                float bandB = exp(-pow((d.y - 0.44 - waveB) * 4.8, 2.0));
-                float raysA = 0.55 + 0.45 * sin(az * 18.0 + sin(d.y * 8.0 + uTime * 0.3) * 2.0 + uTime * 0.45);
-                float raysB = 0.55 + 0.45 * cos(az * 14.0 - sin(d.y * 7.0 - uTime * 0.25) * 2.2 - uTime * 0.38);
+                float bandA = exp(-pow((d.y - 0.34 - waveA) * 3.6, 2.0));
+                float bandB = exp(-pow((d.y - 0.44 - waveB) * 3.3, 2.0));
+                float veilA = 0.72 + 0.28 * sin(az * 6.0 + sin(d.y * 4.5 + uTime * 0.22) * 1.4 + uTime * 0.26);
+                float veilB = 0.72 + 0.28 * cos(az * 5.0 - sin(d.y * 4.0 - uTime * 0.18) * 1.5 - uTime * 0.22);
 
-                float mask = smoothstep(0.08, 0.24, d.y) * (1.0 - smoothstep(0.68, 0.92, d.y));
-                col += uNebulaA * bandA * raysA * mask * 0.52;
-                col += uNebulaB * bandB * raysB * mask * 0.44;
+                float mask = smoothstep(0.05, 0.24, d.y) * (1.0 - smoothstep(0.66, 0.92, d.y));
+                col += uNebulaA * bandA * veilA * mask * 0.34;
+                col += uNebulaB * bandB * veilB * mask * 0.28;
 
-                // 远景薄雾雪山山脊剪影（贴近地平线，营造冬日冰原层次）
-                float ridge = 0.015
-                    + 0.042 * pow(max(0.0, sin(az * 3.0 + 0.6)), 2.0)
-                    + 0.026 * pow(max(0.0, sin(az * 7.0 - 1.2)), 2.0)
-                    + 0.012 * sin(az * 15.0 + 0.4);
-                float snowHighlight = exp(-pow((d.y - ridge) * 65.0, 2.0)) * smoothstep(-0.02, 0.06, ridge);
-                float mountainMask = 1.0 - smoothstep(ridge - 0.008, ridge + 0.008, d.y);
-                col = mix(col, mix(uZenith, uHorizon, 0.48), mountainMask * 0.58 * smoothstep(-0.18, 0.02, d.y));
-                col += vec3(0.72, 0.86, 0.98) * snowHighlight * 0.16;
+                // 远景薄雾柔化山影（整数倍率无接缝 + 宽羽化过渡，避免生硬贴纸剪影感）
+                float ridge = 0.012
+                    + 0.036 * pow(max(0.0, sin(az * 3.0 + 0.6)), 2.0)
+                    + 0.020 * pow(max(0.0, sin(az * 6.0 - 1.2)), 2.0);
+                float mountainMask = 1.0 - smoothstep(ridge - 0.032, ridge + 0.032, d.y);
+                col = mix(col, mix(uZenith, uHorizon, 0.42), mountainMask * 0.36 * smoothstep(-0.18, 0.04, d.y));
 
                 // 地平线雪夜冰雾柔光
-                float horizonGlow = exp(-pow((d.y - 0.01) * 5.0, 2.0));
-                col += mix(uNebulaA, vec3(0.75, 0.88, 1.0), 0.55) * horizonGlow * 0.12;
+                float horizonGlow = exp(-pow((d.y - 0.01) * 4.2, 2.0));
+                col += mix(uNebulaA, vec3(0.75, 0.88, 1.0), 0.55) * horizonGlow * 0.14;
 
                 gl_FragColor = vec4(col, 1.0);
             }
@@ -533,7 +530,8 @@ export function updateBackdrop() {
 /** 按当前形态动态平滑调节泛光强度：看照片与爱心环绕时自动压低泛光，避免照片高光过曝。 */
 export function updateBloomForMode(dt, mode) {
     if (!bloomPass) return;
-    const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.28 : 0.42;
+    const treeStrength = CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46;
+    const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.30 : treeStrength;
     const k = 1 - Math.exp(-5.0 * dt);
     bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, target, k);
 }
@@ -569,9 +567,9 @@ function setupPostProcessing(dpr) {
 
     bloomPass = new UnrealBloomPass(
         new THREE.Vector2(w, h),
-        0.42, // strength
-        0.52, // radius
-        0.78  // threshold：提高泛光阈值，只让星光发光而照片不发白过曝
+        CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46, // strength
+        0.66, // radius：更宽更柔的电影感晕光包裹
+        0.72  // threshold：让星光柔和晕开而照片不发白过曝
     );
 
     composer = new EffectComposer(renderer, renderTarget);

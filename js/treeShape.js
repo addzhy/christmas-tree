@@ -296,23 +296,30 @@ export function evalHeartContourPoint(u, expand = 1.0, zOffset = 0) {
 }
 
 export function sampleHeartPoint(index = 0) {
-    const u = ((index * 2.39996323) % (Math.PI * 2)) + (Math.random() - 0.5) * 0.10;
-    const isOutline = Math.random() < 0.48;
-    const shell = isOutline
-        ? 0.91 + Math.random() * 0.11
-        : Math.pow(Math.random(), 0.48) * 0.92;
+    // 使用均匀的 3D 饱满心形曲面 + 内部体量分布，彻底消除侧面观看时「中间一道扁平密带、两侧稀疏割裂」的问题
+    const u = ((index * 2.39996323) % (Math.PI * 2)) + (Math.random() - 0.5) * 0.14;
+    const isShell = Math.random() < 0.52;
 
-    const maxZ = 4.2 * Math.sqrt(Math.max(0.05, 1.0 - shell * shell * 0.78));
-    const zSign = Math.random() < 0.5 ? -1 : 1;
-    const z = isOutline
-        ? (Math.random() - 0.5) * 1.25
-        : zSign * Math.pow(Math.random(), 0.6) * maxZ;
+    // 纬度角 lat ∈ [-π/2, +π/2]：控制前后鼓起厚度；cos(lat) 决定截面收缩，sin(lat) 决定 Z 深度
+    // 使用均匀 sinLat 让饱满曲面在 Z 方向分布均匀，不再堆积在 z=0 平面上
+    const sinLat = (Math.random() * 2 - 1) * 0.96;
+    const cosLat = Math.sqrt(Math.max(0.02, 1.0 - sinLat * sinLat));
 
-    const pt = evalHeartContourPoint(u, shell, z);
+    // 3D 外壳粒子沿饱满心形曲面均匀排布；内部体量粒子平滑填充心体内部
+    const radial = isShell
+        ? 0.88 + Math.random() * 0.14
+        : Math.pow(Math.random(), 0.45) * 0.90;
+
+    // 截面轻微圆润收缩（pow 0.62 保留正面清晰心形轮廓，同时侧面呈流畅圆润的立体饱满弧线）
+    const expand = radial * Math.pow(cosLat, 0.62);
+    const maxThickness = 3.65;
+    const z = radial * sinLat * maxThickness;
+
+    const pt = evalHeartContourPoint(u, expand, z);
     return {
-        x: pt.x + (Math.random() - 0.5) * 0.20,
-        y: pt.y + (Math.random() - 0.5) * 0.20,
-        z: pt.z,
-        isOutline,
+        x: pt.x + (Math.random() - 0.5) * 0.24,
+        y: pt.y + (Math.random() - 0.5) * 0.24,
+        z: pt.z + (Math.random() - 0.5) * 0.24,
+        isOutline: isShell && Math.abs(sinLat) < 0.35,
     };
 }

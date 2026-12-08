@@ -51,9 +51,22 @@ export function createTree() {
     mainGroup.add(starGroup);
 
     onSceneResize((dpr) => {
-        if (canopyPoints) canopyPoints.material.uniforms.uPixelRatio.value = dpr;
-        if (garlandPoints) garlandPoints.material.uniforms.uPixelRatio.value = dpr;
+        const sizeScale = getPointSizeScale();
+        if (canopyPoints) {
+            canopyPoints.material.uniforms.uPixelRatio.value = dpr;
+            canopyPoints.material.uniforms.uSizeScale.value = sizeScale;
+        }
+        if (garlandPoints) {
+            garlandPoints.material.uniforms.uPixelRatio.value = dpr;
+            garlandPoints.material.uniforms.uSizeScale.value = sizeScale;
+        }
     });
+}
+
+function getPointSizeScale() {
+    if (CONFIG.device.isMobile && CONFIG.device.isPortrait) return 1.42;
+    if (CONFIG.device.isMobile) return 1.18;
+    return 1.0;
 }
 
 /* ---------- 1. 通透发光放射雪松树冠（GPU 驱动） ---------- */
@@ -152,8 +165,8 @@ function createCanopyParticles(sparkleTex) {
             uGrowY: { value: 30.0 },
             uFlakePos: { value: new THREE.Vector3(0, 30, 0) },
             uFlying: { value: 0 },
+            uSizeScale: { value: getPointSizeScale() },
             uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
-            uMap: { value: sparkleTex },
         },
         vertexShader: `
             attribute vec3 aScatterPos;
@@ -170,10 +183,12 @@ function createCanopyParticles(sparkleTex) {
             uniform float uGrowY;
             uniform vec3 uFlakePos;
             uniform float uFlying;
+            uniform float uSizeScale;
             uniform float uPixelRatio;
 
             varying vec3 vColor;
             varying float vAlpha;
+            varying float vStarWeight;
 
             void main() {
                 vec3 basePos = mix(position, aHeartPos, uHeart);
@@ -215,29 +230,44 @@ function createCanopyParticles(sparkleTex) {
                 gl_Position = projectionMatrix * mvPosition;
 
                 float fastTwinkle = 0.5 + 0.5 * sin(uTime * (2.5 + aSparkle * 2.4) + aPhase * 4.7);
-                float slowGlow = 0.74 + 0.26 * sin(uTime * 1.3 + aPhase * 2.1);
-                float twinkle = mix(slowGlow, 0.54 + 0.46 * pow(fastTwinkle, 1.5), aSparkle);
+                float slowGlow = 0.76 + 0.24 * sin(uTime * 1.2 + aPhase * 2.1);
+                float twinkle = mix(slowGlow, 0.58 + 0.42 * pow(fastTwinkle, 1.5), aSparkle);
 
                 float dist = max(-mvPosition.z, 1.0);
-                float introScale = reveal * (1.0 + burst * (0.95 + 0.55 * aSparkle));
-                gl_PointSize = aSize * twinkle * introScale * uPixelRatio * (255.0 / dist);
+                float introScale = reveal * (1.0 + burst * (0.90 + 0.50 * aSparkle));
+                // 手机竖屏自动放大柔焦光斑补偿远视距，保持绵密梦幻光雾质感
+                gl_PointSize = aSize * twinkle * introScale * uSizeScale * uPixelRatio * (275.0 / dist);
 
-                // 点亮瞬间闪出一抹晶白暖金高光（微超 1.0 触发细腻 Bloom 泛光），随后柔和落回本色
+                // 仅 15% 枝梢碎钻与点亮瞬间带细星芒，其余 85% 为纯柔焦光晕球，告别机械尖刺噪点
+                vStarWeight = clamp(smoothstep(0.72, 1.0, aSparkle) + burst * 0.55, 0.0, 1.0);
+
                 vec3 flashTint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 1.0, 1.0), aSparkle);
-                vColor = mix(aColor, flashTint * 1.38, clamp(burst * 0.72 + aSparkle * pow(fastTwinkle, 3.6) * 0.32, 0.0, 1.0));
+                vColor = mix(aColor, flashTint * 1.32, clamp(burst * 0.68 + aSparkle * pow(fastTwinkle, 3.6) * 0.28, 0.0, 1.0));
                 float revealGate = smoothstep(0.02, 0.18, reveal);
-                vAlpha = clamp((0.62 + 0.38 * twinkle) * reveal + burst * 0.48 * revealGate, 0.0, 1.0) * mix(1.0, 0.76, uScatter);
+                vAlpha = clamp((0.56 + 0.36 * twinkle) * reveal + burst * 0.45 * revealGate, 0.0, 0.95) * mix(1.0, 0.76, uScatter);
             }
         `,
         fragmentShader: `
-            uniform sampler2D uMap;
             varying vec3 vColor;
             varying float vAlpha;
+            varying float vStarWeight;
 
             void main() {
-                vec4 tex = texture2D(uMap, gl_PointCoord);
-                if (tex.a < 0.02) discard;
-                gl_FragColor = vec4(vColor * tex.rgb, tex.a * vAlpha);
+                vec2 p = (gl_PointCoord - 0.5) * 2.0;
+                float r = length(p);
+                if (r > 1.0) discard;
+
+                // 柔焦绒面散景光斑主体：中心温润、边缘羽化，像电影大光圈下的圣诞灯火
+                float core = exp(-r * r * 5.6);
+                float halo = pow(1.0 - r, 2.3) * 0.50;
+
+                // 仅枝梢碎钻与点亮闪光叠加纤细星芒
+                float rayH = exp(-abs(p.y) * 14.0) * exp(-abs(p.x) * 2.6);
+                float rayV = exp(-abs(p.x) * 14.0) * exp(-abs(p.y) * 2.6);
+                float star = (rayH + rayV) * 0.42 * vStarWeight;
+
+                float shape = clamp(core + halo + star, 0.0, 1.35);
+                gl_FragColor = vec4(vColor * (0.86 + 0.32 * core + 0.28 * star), shape * vAlpha);
             }
         `,
         transparent: true,
@@ -301,9 +331,9 @@ function createSpiralStardustRibbon(sparkleTex) {
         scatterPositions[i * 3 + 2] = r * Math.cos(phi);
 
         const hp = sampleHeartPoint(i * 7);
-        heartPositions[i * 3] = hp.x * 1.02;
+        heartPositions[i * 3] = hp.x;
         heartPositions[i * 3 + 1] = hp.y;
-        heartPositions[i * 3 + 2] = hp.z * 0.45;
+        heartPositions[i * 3 + 2] = hp.z;
 
         progress[i] = u;
         sizes[i] = 0.24 + Math.random() * 0.30;
@@ -322,6 +352,7 @@ function createSpiralStardustRibbon(sparkleTex) {
             uScatter: { value: 0 },
             uHeart: { value: 0 },
             uIntro: { value: 0 },
+            uSizeScale: { value: getPointSizeScale() },
             uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
             uMap: { value: sparkleTex },
             uColorA: { value: new THREE.Color(0xfff6e5) },
@@ -337,6 +368,7 @@ function createSpiralStardustRibbon(sparkleTex) {
             uniform float uScatter;
             uniform float uHeart;
             uniform float uIntro;
+            uniform float uSizeScale;
             uniform float uPixelRatio;
 
             varying float vPulse;
@@ -364,7 +396,7 @@ function createSpiralStardustRibbon(sparkleTex) {
                 vProgress = aProgress;
 
                 float dist = max(-mvPosition.z, 1.0);
-                gl_PointSize = aSize * (0.78 + 0.46 * wave + vFlash * 1.25) * reveal * uPixelRatio * (235.0 / dist);
+                gl_PointSize = aSize * (0.82 + 0.44 * wave + vFlash * 1.25) * reveal * uSizeScale * uPixelRatio * (245.0 / dist);
             }
         `,
         fragmentShader: `
@@ -431,13 +463,14 @@ function createOrnaments() {
     };
 
     const mat = {
-        roseGold: new THREE.MeshStandardMaterial({
+        roseGold: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.roseGold,
-            metalness: 0.92,
-            roughness: 0.16,
-            envMapIntensity: 1.5,
-            emissive: 0x4a192c,
-            emissiveIntensity: 0.32,
+            metalness: 0.62,
+            roughness: 0.24,
+            clearcoat: 0.85,
+            envMapIntensity: 1.35,
+            emissive: 0x3b1826,
+            emissiveIntensity: 0.22,
         }),
         pearl: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.pearlBlush,
@@ -535,18 +568,16 @@ function createBaseAccent() {
                 if (r > 1.0) discard;
                 float angle = atan(p.y, p.x);
 
-                // 多层细腻星河涟漪波纹
-                float ripple1 = exp(-pow((r - 0.44 - 0.015 * sin(angle * 2.0 + uTime * 0.6)) * 22.0, 2.0));
-                float ripple2 = exp(-pow((r - 0.66 - 0.018 * cos(angle * 3.0 - uTime * 0.5)) * 20.0, 2.0));
-                float ripple3 = exp(-pow((r - 0.85) * 18.0, 2.0)) * 0.65;
-                float centerGlow = pow(1.0 - r, 3.2) * 0.42;
+                // 柔焦绵密的冰湖光雾倒影（去掉生硬的同心靶环线条，营造温润氛围底光）
+                float centerMist = exp(-r * r * 3.8) * 0.40;
+                float outerMist = pow(1.0 - r, 2.6) * 0.22;
+                float softWave = exp(-pow((r - 0.48 - 0.03 * sin(angle * 2.0 + uTime * 0.45)) * 5.2, 2.0)) * 0.13;
+                float auroraRefl = (0.5 + 0.5 * sin(p.x * 2.8 + uTime * 0.28)) * (1.0 - smoothstep(0.18, 0.95, r)) * 0.12;
 
-                // 冰面柔和极光倒影
-                float auroraRefl = (0.5 + 0.5 * sin(p.x * 4.5 + uTime * 0.35)) * smoothstep(0.95, 0.2, r) * 0.14;
-                vec3 col = uColorA * (centerGlow + ripple1 * 0.55 + ripple2 * 0.38 + ripple3 * 0.25);
-                col += mix(uColorB, uColorC, 0.5 + 0.5 * sin(angle + uTime * 0.25)) * (auroraRefl + ripple2 * 0.22);
+                vec3 col = uColorA * (centerMist + outerMist + softWave);
+                col += mix(uColorB, uColorC, 0.5 + 0.5 * sin(angle + uTime * 0.22)) * (auroraRefl + softWave * 0.45);
 
-                float alpha = clamp(centerGlow + (ripple1 + ripple2 + ripple3) * 0.36 + auroraRefl, 0.0, 0.85) * uOpacity;
+                float alpha = clamp(centerMist + outerMist + softWave + auroraRefl, 0.0, 0.58) * uOpacity;
                 gl_FragColor = vec4(col, alpha);
             }
         `,
@@ -605,9 +636,9 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         const drawCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
         garlandTube.geometry.setDrawRange(0, drawCount);
         garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
-        // 开场大雪花绘线时柔和清晰，树冠自下而上点亮后自然融进枝叶中
-        const baseAlpha = THREE.MathUtils.lerp(0.40, 0.20, introProgress);
-        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.03 * Math.sin(t * 2.0));
+        // 开场大雪花绘线时柔亮清晰，树冠点亮后隐退为极淡丝光，避免成品树出现生硬线框感
+        const baseAlpha = THREE.MathUtils.lerp(0.36, 0.055, introProgress);
+        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.015 * Math.sin(t * 2.0));
     }
 
     if (garlandPoints) {
@@ -620,7 +651,7 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     if (heartOrbitRing) {
         const orbitAlpha = heartProgress * (1.0 - scatterProgress);
         heartOrbitRing.visible = orbitAlpha > 0.01;
-        heartOrbitRing.material.opacity = orbitAlpha * (0.24 + 0.06 * Math.sin(t * 2.0));
+        heartOrbitRing.material.opacity = orbitAlpha * (0.13 + 0.03 * Math.sin(t * 2.0));
     }
 
     if (baseGroup && baseRippleMat) {

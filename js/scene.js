@@ -22,6 +22,7 @@ export const clock = new THREE.Clock();
 
 let skyMaterial = null;
 let starMaterial = null;
+let bokehMaterial = null;
 let floorGlowMaterial = null;
 let bloomPass = null;
 let resizeCallbacks = [];
@@ -131,6 +132,7 @@ export function initScene() {
     setupLights();
     setupSkyBackdrop();
     setupBackdropStars();
+    setupBokehOrbs();
     setupFloorGlow();
     setupControls(framing);
     setupPostProcessing(dpr);
@@ -239,24 +241,26 @@ function setupSkyBackdrop() {
                 vec3 d = normalize(vDir);
                 float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
 
-                // 天顶到地平线的丝绒渐变
-                vec3 col = mix(uHorizon, uMid, smoothstep(0.18, 0.56, h));
-                col = mix(col, uZenith, smoothstep(0.54, 0.96, h));
+                // 丝绒渐变冬夜天幕
+                vec3 col = mix(uHorizon, uMid, smoothstep(0.14, 0.54, h));
+                col = mix(col, uZenith, smoothstep(0.50, 0.94, h));
 
-                // 柔和流动的极光星云薄纱（偏中上空，不喧宾夺主）
+                // 梦幻北欧极光帷幕：竖向丝绸流光纹理 + 柔和双色极光
                 float az = atan(d.x, d.z);
-                vec2 uv = vec2(az * 0.65, d.y * 2.2);
-                float n1 = wave(uv, uTime);
-                float n2 = wave(uv * 1.45 + vec2(1.7, -0.9), -uTime * 0.8);
-                float band = smoothstep(-0.18, 0.22, d.y) * (1.0 - smoothstep(0.32, 0.86, d.y));
-                float curtain = smoothstep(0.42, 0.92, n1 * 0.65 + n2 * 0.35) * band;
+                vec2 uv = vec2(az * 0.85, d.y * 2.0);
+                float n1 = wave(uv, uTime * 1.15);
+                float n2 = wave(uv * 1.6 + vec2(1.9, -0.7), -uTime * 0.9);
+                float ribbon = 0.5 + 0.5 * sin(az * 5.0 + n1 * 4.2 + uTime * 0.25);
+                float band = smoothstep(-0.14, 0.20, d.y) * (1.0 - smoothstep(0.36, 0.88, d.y));
+                float curtain = smoothstep(0.32, 0.90, n1 * 0.55 + n2 * 0.45) * (0.55 + 0.45 * ribbon) * band;
 
-                col += uNebulaA * curtain * 0.22;
-                col += uNebulaB * smoothstep(0.45, 0.95, n2) * band * 0.18;
+                col += uNebulaA * curtain * 0.38;
+                col += uNebulaB * smoothstep(0.38, 0.92, n2) * band * 0.30;
 
-                // 画面中央深处隐约的暖色辉光，衬托树冠层次
-                float horizonGlow = exp(-pow((d.y + 0.04) * 3.8, 2.0));
-                col += uNebulaA * horizonGlow * 0.09;
+                // 地平线雪夜暮光 + 树后温柔气场辉光
+                float horizonGlow = exp(-pow((d.y + 0.02) * 3.2, 2.0));
+                col += uNebulaA * horizonGlow * 0.16;
+                col += uNebulaB * exp(-pow((d.y - 0.16) * 4.5, 2.0)) * 0.08;
 
                 gl_FragColor = vec4(col, 1.0);
             }
@@ -366,6 +370,103 @@ function setupBackdropStars() {
 }
 
 /**
+ * 远景梦幻散景光斑（Floating Bokeh Orbs）：模拟大光圈镜头下的柔焦圣诞灯火背景。
+ */
+function setupBokehOrbs() {
+    const count = CONFIG.device.isMobile ? 42 : 68;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+
+    const cA = new THREE.Color(CONFIG.colors.blushPink);
+    const cB = new THREE.Color(CONFIG.colors.sky?.nebulaA || CONFIG.colors.softRose);
+    const cC = new THREE.Color(0xffe8c2);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+        const r = 48 + Math.random() * 68;
+        const theta = Math.random() * Math.PI * 2;
+        const y = (Math.random() - 0.42) * 58;
+        positions[i * 3] = Math.cos(theta) * r;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = Math.sin(theta) * r;
+
+        const roll = Math.random();
+        if (roll < 0.45) tmp.copy(cA);
+        else if (roll < 0.78) tmp.copy(cB);
+        else tmp.copy(cC);
+
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+
+        sizes[i] = 10.0 + Math.random() * 18.0;
+        phases[i] = Math.random() * Math.PI * 2;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    bokehMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uPixelRatio: { value: renderer.getPixelRatio() },
+        },
+        vertexShader: /* glsl */ `
+            attribute vec3 aColor;
+            attribute float aSize;
+            attribute float aPhase;
+
+            uniform float uTime;
+            uniform float uPixelRatio;
+
+            varying vec3 vColor;
+            varying float vAlpha;
+
+            void main() {
+                vec3 p = position;
+                p.y += sin(uTime * 0.28 + aPhase) * 2.2;
+                p.x += cos(uTime * 0.22 + aPhase * 1.3) * 1.4;
+                vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                gl_Position = projectionMatrix * mv;
+
+                float breathe = 0.55 + 0.45 * sin(uTime * 0.7 + aPhase * 3.0);
+                vColor = aColor;
+                vAlpha = breathe * 0.14;
+
+                float dist = max(-mv.z, 1.0);
+                gl_PointSize = clamp(aSize * uPixelRatio * (180.0 / dist), 6.0, 96.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            varying vec3 vColor;
+            varying float vAlpha;
+
+            void main() {
+                float d = length(gl_PointCoord - 0.5) * 2.0;
+                if (d > 1.0) discard;
+                // 真实大光圈散景光斑：柔焦中心 + 微微发亮的边缘环
+                float disc = smoothstep(1.0, 0.18, d);
+                float rim = exp(-pow((d - 0.78) * 6.0, 2.0)) * 0.42;
+                gl_FragColor = vec4(vColor, (disc * 0.65 + rim) * vAlpha);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+    });
+
+    const bokeh = new THREE.Points(geo, bokehMaterial);
+    bokeh.frustumCulled = false;
+    scene.add(bokeh);
+}
+
+/**
  * 树底柔和地面光晕，让圣诞树稳稳浮于星光舞台之上，不再悬在纯黑虚空中。
  */
 function setupFloorGlow() {
@@ -414,6 +515,7 @@ export function updateBackdrop() {
     const t = clock.elapsedTime;
     if (skyMaterial) skyMaterial.uniforms.uTime.value = t;
     if (starMaterial) starMaterial.uniforms.uTime.value = t;
+    if (bokehMaterial) bokehMaterial.uniforms.uTime.value = t;
     if (floorGlowMaterial) floorGlowMaterial.uniforms.uTime.value = t;
 }
 
@@ -501,6 +603,7 @@ function onResize() {
     composer.setSize(w, h);
 
     if (starMaterial) starMaterial.uniforms.uPixelRatio.value = dpr;
+    if (bokehMaterial) bokehMaterial.uniforms.uPixelRatio.value = dpr;
     for (const cb of resizeCallbacks) cb(dpr);
 
     controls.update();

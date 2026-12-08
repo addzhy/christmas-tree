@@ -1,130 +1,163 @@
 /**
- * 树的几何骨架：9 层精细垂坠花边（Scalloped Boughs + 次级细枝微起伏）的高定锥形轮廓 + 3D 爱心形态。
+ * 树的几何骨架（通透雪松放射枝叶版）：
+ * 告别僵硬的圆锥壳，改为 11 层自然错落放射的雪松枝丫与蓬松针叶簇，
+ * 枝干由树心向外舒展并自然下垂、枝梢轻翘，配底部微光树干与 3D 爱心形态。
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 
-const LOBES = 12;
-const STEP = (Math.PI * 2) / LOBES;
-
-// 9 层错落叠层，裙摆舒展、中段饱满、顶端纤巧收尖
-const TIERS = [
-    { t0: 0.00, t1: 0.18, rTop: 0.66, rBottom: 1.02 },
-    { t0: 0.11, t1: 0.29, rTop: 0.57, rBottom: 0.91 },
-    { t0: 0.22, t1: 0.40, rTop: 0.48, rBottom: 0.80 },
-    { t0: 0.33, t1: 0.51, rTop: 0.40, rBottom: 0.69 },
-    { t0: 0.44, t1: 0.61, rTop: 0.32, rBottom: 0.58 },
-    { t0: 0.54, t1: 0.71, rTop: 0.24, rBottom: 0.47 },
-    { t0: 0.64, t1: 0.80, rTop: 0.17, rBottom: 0.36 },
-    { t0: 0.73, t1: 0.89, rTop: 0.10, rBottom: 0.25 },
-    { t0: 0.82, t1: 0.98, rTop: 0.02, rBottom: 0.14 },
+// 11 层自然错落的雪松枝层（底部宽展、中段蓬松、顶端纤巧收尖）
+const BRANCH_TIERS = [
+    { t: 0.07, branches: 11, len: 1.00, droop: 1.55, spread: 0.32 },
+    { t: 0.16, branches: 11, len: 0.91, droop: 1.42, spread: 0.30 },
+    { t: 0.25, branches: 10, len: 0.82, droop: 1.28, spread: 0.29 },
+    { t: 0.34, branches: 10, len: 0.73, droop: 1.15, spread: 0.28 },
+    { t: 0.43, branches: 9,  len: 0.64, droop: 1.00, spread: 0.27 },
+    { t: 0.52, branches: 9,  len: 0.55, droop: 0.88, spread: 0.26 },
+    { t: 0.61, branches: 8,  len: 0.46, droop: 0.74, spread: 0.25 },
+    { t: 0.70, branches: 7,  len: 0.37, droop: 0.60, spread: 0.24 },
+    { t: 0.78, branches: 6,  len: 0.28, droop: 0.46, spread: 0.22 },
+    { t: 0.86, branches: 5,  len: 0.19, droop: 0.32, spread: 0.20 },
+    { t: 0.93, branches: 4,  len: 0.10, droop: 0.18, spread: 0.18 },
 ];
 
-const TIER_WEIGHTS = TIERS.map((t) => ((t.rTop + t.rBottom) * 0.5) * (t.t1 - t.t0));
+const TIER_WEIGHTS = BRANCH_TIERS.map((tier) => tier.branches * Math.pow(tier.len, 1.15));
 const TIER_TOTAL = TIER_WEIGHTS.reduce((a, b) => a + b, 0);
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const yOf = (t) => t * CONFIG.particles.treeHeight - CONFIG.particles.treeHeight / 2;
 
-function tierRadius(tier, f) {
-    const curved = Math.pow(f, 0.82);
-    return lerp(tier.rTop, tier.rBottom, curved) * CONFIG.particles.treeRadius;
-}
-
 export function treeOuterRadius(t) {
-    let r = 0;
-    for (const tier of TIERS) {
-        if (t >= tier.t0 && t <= tier.t1) {
-            const f = 1 - (t - tier.t0) / (tier.t1 - tier.t0);
-            r = Math.max(r, tierRadius(tier, f));
-        }
-    }
-    if (t > 0.98) {
-        r = Math.max(r, lerp(0.02, 0.0, (t - 0.98) / 0.02) * CONFIG.particles.treeRadius);
-    }
-    return Math.max(r * 1.04, 0.18);
+    const clamped = THREE.MathUtils.clamp(t, 0, 1);
+    const profile = Math.pow(Math.max(0, 1 - clamped * 0.97), 1.08);
+    // 叠加轻微层叠波浪，让环绕丝带和照片贴合树枝起伏
+    const tierWave = 1.0 + 0.06 * Math.sin(clamped * Math.PI * 22);
+    return Math.max(profile * CONFIG.particles.treeRadius * tierWave, 0.22);
 }
 
 function pickWeightedTier() {
     let r = Math.random() * TIER_TOTAL;
-    for (let i = 0; i < TIERS.length; i++) {
+    for (let i = 0; i < BRANCH_TIERS.length; i++) {
         r -= TIER_WEIGHTS[i];
         if (r <= 0) return i;
     }
-    return TIERS.length - 1;
-}
-
-function evalBoughPoint(tierIdx, angle, f, radialJitter = 0) {
-    const tier = TIERS[tierIdx];
-    const phaseOffset = tierIdx * (STEP * 0.52);
-    const primaryLobe = 0.5 + 0.5 * Math.cos((angle - phaseOffset) * LOBES);
-    // 次级细枝波纹，让每一片枝叶边缘更具绒感与层次
-    const subTwig = 0.5 + 0.5 * Math.cos((angle + phaseOffset * 0.7) * LOBES * 2.0);
-
-    const hemWeight = Math.pow(f, 1.3);
-    const radialScallop = 1.0 + hemWeight * (primaryLobe * 0.13 + subTwig * 0.035 - 0.095);
-    const verticalDroop = hemWeight * (primaryLobe * 0.48 + subTwig * 0.10 - 0.14);
-
-    const baseR = Math.max(0.05, tierRadius(tier, f) * radialScallop + radialJitter);
-    const t = lerp(tier.t1, tier.t0, f);
-    const y = yOf(t) - verticalDroop;
-
-    return {
-        x: Math.cos(angle) * baseR,
-        y,
-        z: Math.sin(angle) * baseR,
-        lobeWave: primaryLobe,
-    };
+    return BRANCH_TIERS.length - 1;
 }
 
 /**
- * 三层细腻树冠采样：
- * - layer 0: 深层内芯针叶（增加体积厚重感与明暗对比）
- * - layer 1: 中层繁星枝叶（柔和过渡）
- * - layer 2: 外沿冰霜星芒（沿每层花边精准勾勒细腻发光轮廓）
+ * 在第 tierIdx 层的第 branchIdx 根放射状松枝上采样一点（u ∈ [0, 1] 表示从树心到枝尖）：
+ * 树枝中段优雅下垂、最末端微微上扬（经典雪松姿态），周围带有次级小枝与蓬松松针分布。
+ */
+function evalPineBranchPoint(tierIdx, branchIdx, u, sideOffset = 0, tuftNoise = 0) {
+    const tier = BRANCH_TIERS[tierIdx];
+    const phase = tierIdx * 0.57;
+    const baseAngle = phase + (branchIdx / tier.branches) * Math.PI * 2;
+
+    // 每根树枝带一点自然有机偏差，避免机械对称
+    const branchHash = Math.sin((tierIdx + 1) * 12.9898 + (branchIdx + 1) * 78.233) * 43758.5453;
+    const frac = branchHash - Math.floor(branchHash);
+    const angleJitter = (frac - 0.5) * 0.22;
+    const lenScale = 0.88 + frac * 0.24;
+
+    const maxLen = tier.len * CONFIG.particles.treeRadius * lenScale;
+    const rAlong = u * maxLen;
+
+    // 侧向小枝展开：树枝越靠外，小枝越蓬松如羽翼
+    const wingWidth = maxLen * tier.spread * (0.25 + 0.75 * Math.sin(u * Math.PI * 0.88));
+    const lateral = sideOffset * wingWidth;
+
+    const angle = baseAngle + angleJitter;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+
+    // 切向单位向量
+    const tx = -sinA;
+    const tz = cosA;
+
+    const x = cosA * rAlong + tx * lateral;
+    const z = sinA * rAlong + tz * lateral;
+
+    // 雪松曲线：中后段优雅垂坠，最尖端轻微翘起接住星光
+    const droop = tier.droop * Math.pow(u, 1.55) - tier.droop * 0.22 * Math.pow(Math.max(0, u - 0.65) / 0.35, 2.0);
+    const y = yOf(tier.t) - droop + tuftNoise;
+
+    return { x, y, z, angle, rAlong };
+}
+
+/**
+ * 蓬松通透雪松粒子采样：
+ * - 4% 树底暖光微粒树干（赋予优雅树形底座，一眼即圣诞树而非圆锥）
+ * - 14% 树心柔光暖核（由内而外散发光晕，彻底告别黑圆锥）
+ * - 82% 真实放射状雪松枝叶与枝梢霜光星芒
  */
 export function sampleCanopyParticle(index, total) {
-    const tierIdx = pickWeightedTier();
-    const golden = (index * 2.39996323) % (Math.PI * 2);
-    const angle = golden + (Math.random() - 0.5) * 0.28;
-
     const roll = Math.random();
-    let layer = 1;
-    if (roll < 0.24) layer = 0;
-    else if (roll > 0.56) layer = 2;
 
-    let f;
-    let radialJitter;
-    if (layer === 2) {
-        f = 0.78 + Math.random() * 0.22;
-        radialJitter = (Math.random() - 0.30) * 0.26;
-    } else if (layer === 1) {
-        f = Math.pow(Math.random(), 0.72);
-        radialJitter = (Math.random() - 0.55) * 0.55;
-    } else {
-        f = Math.pow(Math.random(), 0.85) * 0.88;
-        radialJitter = -0.35 - Math.random() * 0.95;
+    // 1. 底部精致微光树干（树冠下方一小段）
+    if (roll < 0.035) {
+        const ty = Math.random();
+        const angle = Math.random() * Math.PI * 2;
+        const r = (0.35 + Math.random() * 0.62) * (1.15 - ty * 0.35);
+        return {
+            x: Math.cos(angle) * r,
+            y: yOf(-0.02 + ty * 0.14),
+            z: Math.sin(angle) * r,
+            layer: 0,
+            isRim: false,
+            isCore: true,
+        };
     }
 
-    const p = evalBoughPoint(tierIdx, angle, f, radialJitter);
-    const yJitter = (Math.random() - 0.5) * (layer === 2 ? 0.18 : 0.28);
+    // 2. 树心通透柔光柱（从内向外透出温暖粉金光，替代原先发黑的实心圆锥）
+    if (roll < 0.18) {
+        const t = Math.pow(Math.random(), 0.92) * 0.94;
+        const angle = Math.random() * Math.PI * 2;
+        const maxR = treeOuterRadius(t) * 0.42;
+        const r = Math.pow(Math.random(), 0.7) * maxR;
+        return {
+            x: Math.cos(angle) * r,
+            y: yOf(t) + (Math.random() - 0.5) * 0.5,
+            z: Math.sin(angle) * r,
+            layer: 0,
+            isRim: false,
+            isCore: true,
+        };
+    }
+
+    // 3. 11 层放射状雪松枝丫与羽状松针簇
+    const tierIdx = pickWeightedTier();
+    const tier = BRANCH_TIERS[tierIdx];
+    const branchIdx = Math.floor(Math.random() * tier.branches);
+
+    // 偏向枝中后段与枝梢，让轮廓蓬松立体、层次分明
+    const isTip = Math.random() < 0.36;
+    const u = isTip
+        ? 0.76 + Math.random() * 0.24
+        : 0.16 + Math.pow(Math.random(), 0.72) * 0.82;
+
+    // 侧向羽状松针分布（靠近中心更密，边缘蓬松散开）
+    const side = (Math.random() - 0.5) * 2.0 * Math.pow(Math.random(), 0.65);
+    const tuftNoise = (Math.random() - 0.5) * (isTip ? 0.42 : 0.68);
+
+    const p = evalPineBranchPoint(tierIdx, branchIdx, u, side, tuftNoise);
+    const layer = isTip || u > 0.84 ? 2 : 1;
 
     return {
         x: p.x,
-        y: p.y + yJitter,
+        y: p.y,
         z: p.z,
         tierIdx,
         layer,
-        isRim: layer === 2 || f > 0.82,
-        f,
+        isRim: layer === 2,
+        isCore: false,
     };
 }
 
-export function createGarlandCurve(loops = 5.4, steps = 240, phaseShift = 0, radiusPad = 0.36) {
+export function createGarlandCurve(loops = 4.8, steps = 220, phaseShift = 0, radiusPad = 0.28) {
     const pts = [];
     for (let i = 0; i <= steps; i++) {
         const u = i / steps;
-        const t = lerp(0.025, 0.955, u);
+        const t = lerp(0.05, 0.95, u);
         const angle = phaseShift + u * Math.PI * 2 * loops;
         const r = treeOuterRadius(t) + radiusPad;
         const y = yOf(t);
@@ -133,87 +166,40 @@ export function createGarlandCurve(loops = 5.4, steps = 240, phaseShift = 0, rad
     return new THREE.CatmullRomCurve3(pts);
 }
 
+/** 装饰物精准挂在放射松枝的中外段与枝梢上，像真的挂在树枝上一样自然。 */
 export function sampleTreePoint(type) {
     const tierIdx = pickWeightedTier();
-    const angle = Math.random() * Math.PI * 2;
+    const tier = BRANCH_TIERS[tierIdx];
+    const branchIdx = Math.floor(Math.random() * tier.branches);
 
     const isRimRole = type === 'GOLD_SPHERE' || type === 'RED' || type === 'CANE';
-    const f = isRimRole
-        ? 0.80 + Math.random() * 0.20
-        : 0.28 + Math.random() * 0.72;
+    const u = isRimRole
+        ? 0.72 + Math.random() * 0.26
+        : 0.38 + Math.random() * 0.52;
+    const side = (Math.random() - 0.5) * 0.85;
+    const p = evalPineBranchPoint(tierIdx, branchIdx, u, side, (Math.random() - 0.5) * 0.25);
 
-    const radialJitter = isRimRole
-        ? 0.06 + Math.random() * 0.18
-        : (Math.random() - 0.42) * 0.28;
-
-    const p = evalBoughPoint(tierIdx, angle, f, radialJitter);
     const yaw = Math.atan2(p.x, p.z);
-
     const size = isRimRole
-        ? 0.82 + Math.random() * 0.26
-        : 0.64 + Math.random() * 0.26;
+        ? 0.84 + Math.random() * 0.28
+        : 0.65 + Math.random() * 0.26;
 
     return {
         x: p.x,
-        y: p.y + (Math.random() - 0.5) * 0.14,
+        y: p.y,
         z: p.z,
         yaw,
-        tiltX: isRimRole ? 0 : -0.18,
+        tiltX: isRimRole ? 0 : -0.15,
         size,
         role: isRimRole ? 'rim' : 'face',
     };
 }
 
-export function createTreeBodyGeometry() {
-    const positions = [];
-    const segs = 48;
-    const inset = 0.84;
-
-    const tri = (a, b, c) => positions.push(...a, ...b, ...c);
-
-    TIERS.forEach((tier, tierIdx) => {
-        const yTop = yOf(tier.t1);
-        const yBot = yOf(tier.t0);
-        const rTop = tier.rTop * CONFIG.particles.treeRadius * inset;
-        const rBot = tier.rBottom * CONFIG.particles.treeRadius * inset;
-
-        const topRing = [];
-        const botRing = [];
-        const phaseOffset = tierIdx * (STEP * 0.52);
-
-        for (let k = 0; k < segs; k++) {
-            const a = (k / segs) * Math.PI * 2;
-            const lobe = 0.5 + 0.5 * Math.cos((a - phaseOffset) * LOBES);
-            const rB = rBot * (1.0 + lobe * 0.08 - 0.04);
-            const yB = yBot - lobe * 0.28;
-            topRing.push([Math.cos(a) * rTop, yTop, Math.sin(a) * rTop]);
-            botRing.push([Math.cos(a) * rB, yB, Math.sin(a) * rB]);
-        }
-
-        const topCenter = [0, yTop, 0];
-        const botCenter = [0, yBot, 0];
-
-        for (let k = 0; k < segs; k++) {
-            const n = (k + 1) % segs;
-            tri(topRing[k], botRing[k], botRing[n]);
-            tri(topRing[k], botRing[n], topRing[n]);
-            tri(topCenter, topRing[n], topRing[k]);
-            tri(botCenter, botRing[k], botRing[n]);
-        }
-    });
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.computeVertexNormals();
-    return geometry;
-}
-
-/* ---------- 3D 爱心形态（比耶手势触发） ---------- */
+/* ---------- 3D 爱心形态与立体环绕轨道 ---------- */
 
 export const HEART_SCALE = 0.68;
 export const HEART_Y_OFFSET = 1.8;
 
-/** 爱心模式下照片环绕轨道参数（立体倾斜椭圆，兼顾桌面与手机竖屏视野）。 */
 export const HEART_ORBIT = {
     rx: 12.4,
     rz: 10.6,
@@ -222,9 +208,6 @@ export const HEART_ORBIT = {
     centerY: HEART_Y_OFFSET,
 };
 
-/**
- * 计算爱心周围 3D 倾斜环绕轨道上角度 angle 处的精确坐标。
- */
 export function evalHeartOrbitPoint(angle, radialOffset = 0, verticalOffset = 0) {
     const x0 = Math.cos(angle) * (HEART_ORBIT.rx + radialOffset);
     const y0 = verticalOffset;
@@ -247,9 +230,6 @@ export function evalHeartOrbitPoint(angle, radialOffset = 0, verticalOffset = 0)
     };
 }
 
-/**
- * 生成爱心周围电影胶片环绕轨道的闭合曲线，供细光环渲染使用。
- */
 export function createHeartOrbitCurve(steps = 128) {
     const pts = [];
     for (let i = 0; i < steps; i++) {
@@ -260,9 +240,6 @@ export function createHeartOrbitCurve(steps = 128) {
     return new THREE.CatmullRomCurve3(pts, true);
 }
 
-/**
- * 计算参数 u (0..2π) 处爱心轮廓的 3D 坐标。
- */
 export function evalHeartContourPoint(u, expand = 1.0, zOffset = 0) {
     const s = Math.sin(u);
     const hx = 16 * s * s * s;
@@ -274,9 +251,6 @@ export function evalHeartContourPoint(u, expand = 1.0, zOffset = 0) {
     };
 }
 
-/**
- * 在 3D 饱满爱心体积/轮廓上采样粒子落点。
- */
 export function sampleHeartPoint(index = 0) {
     const u = ((index * 2.39996323) % (Math.PI * 2)) + (Math.random() - 0.5) * 0.10;
     const isOutline = Math.random() < 0.48;

@@ -23,7 +23,6 @@ const _tmpFlakeTan = new THREE.Vector3();
 
 let starGroup = null;
 let starMesh = null;
-let starLight = null;
 let starFlying = false;
 let canopyPoints = null;
 let garlandCurve = null;
@@ -350,6 +349,7 @@ function createSpiralStardustRibbon(sparkleTex) {
             uScatter: { value: 0 },
             uHeart: { value: 0 },
             uIntro: { value: 0 },
+            uTreeIntro: { value: 0 },
             uSizeScale: { value: getPointSizeScale() },
             uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
             uMap: { value: sparkleTex },
@@ -366,6 +366,7 @@ function createSpiralStardustRibbon(sparkleTex) {
             uniform float uScatter;
             uniform float uHeart;
             uniform float uIntro;
+            uniform float uTreeIntro;
             uniform float uSizeScale;
             uniform float uPixelRatio;
 
@@ -383,6 +384,10 @@ function createSpiralStardustRibbon(sparkleTex) {
                 reveal = mix(reveal, 1.0, smoothstep(0.96, 1.0, uIntro));
                 reveal *= smoothstep(0.0, 0.02, uIntro);
 
+                // 地面半圈滑入引导段（aProgress < 0.13）在树成后自然淡出，避免底座出现半截残缺圆弧
+                float floorMask = mix(1.0 - smoothstep(0.55, 0.96, uTreeIntro), 1.0, smoothstep(0.09, 0.15, aProgress));
+                float activeMask = mix(floorMask, 1.0, max(uScatter, uHeart));
+
                 // 紧贴大雪花身后刚绘出的星尘闪一下，随即收稳
                 float active = smoothstep(0.01, 0.05, uIntro) * (1.0 - smoothstep(0.93, 1.0, uIntro));
                 float headFlash = exp(-pow((uIntro - aProgress) * 30.0, 2.0)) * step(aProgress, uIntro + 0.012) * active;
@@ -392,12 +397,12 @@ function createSpiralStardustRibbon(sparkleTex) {
                 float eyeDist = -mvPosition.z;
                 float nearFade = smoothstep(2.2, 6.5, eyeDist);
                 float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
-                vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade;
+                vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade * activeMask;
                 vProgress = aProgress;
 
                 float dist = max(eyeDist, 3.0);
                 float rawSize = aSize * (0.88 + 0.44 * wave + vFlash * 0.75) * reveal * uSizeScale * uPixelRatio * (255.0 / dist);
-                gl_PointSize = clamp(rawSize, 0.0, 34.0 * uPixelRatio) * nearFade;
+                gl_PointSize = clamp(rawSize, 0.0, 34.0 * uPixelRatio) * nearFade * activeMask;
             }
         `,
         fragmentShader: `
@@ -476,26 +481,29 @@ function createOrnaments() {
         pearl: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.pearlBlush,
             metalness: 0.14,
-            roughness: 0.14,
-            clearcoat: 0.95,
+            roughness: 0.22,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.16,
             emissive: 0x3b1e29,
-            emissiveIntensity: 0.24,
+            emissiveIntensity: 0.22,
         }),
         softRose: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.softRose,
-            metalness: 0.26,
-            roughness: 0.2,
-            clearcoat: 0.88,
+            metalness: 0.24,
+            roughness: 0.24,
+            clearcoat: 0.80,
+            clearcoatRoughness: 0.16,
             emissive: 0x451428,
-            emissiveIntensity: 0.32,
+            emissiveIntensity: 0.28,
         }),
         berry: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.accentBerry,
-            metalness: 0.25,
-            roughness: 0.18,
-            clearcoat: 1.0,
+            metalness: 0.22,
+            roughness: 0.22,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.16,
             emissive: 0x3b091a,
-            emissiveIntensity: 0.28,
+            emissiveIntensity: 0.24,
         }),
         cane: new THREE.MeshStandardMaterial({
             map: createCaneTexture(),
@@ -569,16 +577,19 @@ function createBaseAccent() {
                 if (r > 1.0) discard;
                 float angle = atan(p.y, p.x);
 
-                // 柔焦绵密的冰湖光雾倒影（去掉生硬的同心靶环线条，营造温润氛围底光）
-                float centerMist = exp(-r * r * 3.8) * 0.40;
-                float outerMist = pow(1.0 - r, 2.6) * 0.22;
-                float softWave = exp(-pow((r - 0.48 - 0.03 * sin(angle * 2.0 + uTime * 0.45)) * 5.2, 2.0)) * 0.13;
-                float auroraRefl = (0.5 + 0.5 * sin(p.x * 2.8 + uTime * 0.28)) * (1.0 - smoothstep(0.18, 0.95, r)) * 0.12;
+                // 完整 360° 梦幻冰湖星阵底座：柔和中心星辉 + 双层流光晕环 + 冰面极光星屑闪烁
+                float centerMist = exp(-r * r * 4.5) * 0.44;
+                float outerFade = pow(1.0 - r, 2.4);
+                float innerHalo = exp(-pow((r - 0.38) * 14.0, 2.0)) * (0.20 + 0.06 * sin(angle * 4.0 + uTime * 0.9));
+                float outerHalo = exp(-pow((r - 0.58) * 11.0, 2.0)) * (0.14 + 0.05 * cos(angle * 3.0 - uTime * 0.7));
+                float glint = pow(max(0.0, sin(angle * 12.0 + uTime * 0.5) * cos(r * 24.0 - uTime * 0.4)), 4.0)
+                            * exp(-pow((r - 0.48) * 4.2, 2.0)) * 0.16;
+                float auroraRefl = (0.5 + 0.5 * sin(p.x * 2.5 + uTime * 0.25)) * outerFade * 0.14;
 
-                vec3 col = uColorA * (centerMist + outerMist + softWave);
-                col += mix(uColorB, uColorC, 0.5 + 0.5 * sin(angle + uTime * 0.22)) * (auroraRefl + softWave * 0.45);
+                vec3 col = uColorA * (centerMist + outerFade * 0.14 + innerHalo + glint);
+                col += mix(uColorB, uColorC, 0.5 + 0.5 * sin(angle * 2.0 + uTime * 0.22)) * (outerHalo + auroraRefl);
 
-                float alpha = clamp(centerMist + outerMist + softWave + auroraRefl, 0.0, 0.58) * uOpacity;
+                float alpha = clamp(centerMist + outerFade * 0.16 + innerHalo + outerHalo + glint + auroraRefl, 0.0, 0.68) * uOpacity;
                 gl_FragColor = vec4(col, alpha);
             }
         `,
@@ -632,10 +643,12 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (garlandTube) {
-        // 光丝尾端止于 0.978（刚好收在树尖大雪花正下方，不穿模）
+        // 开场从地面滑入起点开始绘线，树冠长成后平滑收掉地面那半截引导弧线，只留树身完整螺旋光丝
+        const floorCut = Math.floor(garlandTotalIndices * 0.115 * THREE.MathUtils.smoothstep(introProgress, 0.55, 0.98));
         const tubeProgress = Math.min(THREE.MathUtils.clamp(traceProgress, 0, 1), 0.978);
-        const drawCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
-        garlandTube.geometry.setDrawRange(0, drawCount);
+        const endCount = traceProgress <= 0.0005 ? 0 : Math.floor(garlandTotalIndices * tubeProgress);
+        const drawCount = Math.max(0, endCount - floorCut);
+        garlandTube.geometry.setDrawRange(floorCut, drawCount);
         garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
         // 开场大雪花绘线时清晰明亮，树冠点亮后自然柔化为可见星纱光丝
         const baseAlpha = THREE.MathUtils.lerp(0.76, 0.24, introProgress);
@@ -647,6 +660,7 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         garlandPoints.material.uniforms.uScatter.value = scatterProgress;
         garlandPoints.material.uniforms.uHeart.value = heartProgress;
         garlandPoints.material.uniforms.uIntro.value = traceProgress;
+        garlandPoints.material.uniforms.uTreeIntro.value = introProgress;
     }
 
     if (heartOrbitRing) {
@@ -685,9 +699,6 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
         const curScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(9.0, dt));
         starGroup.scale.setScalar(Math.max(0.001, curScale));
         starGroup.visible = curScale > 0.02;
-        if (starLight) {
-            starLight.intensity = curScale * (starFlying ? 1.75 : 1.2);
-        }
     }
 }
 
@@ -739,34 +750,34 @@ function createStar() {
     const group = new THREE.Group();
     const flake = new THREE.Group();
 
-    // 纯净通透的立体冰晶切面材质：低自发光 + 高清漆折射 + 平面切面高光，去掉一切厚重平面光晕
+    // 纯净通透的立体冰晶切面材质：柔和粗糙度控制镜面高光峰值，彻底避免微信 WebGL 低精度下除零产生 NaN 白块
     const crystalMat = new THREE.MeshPhysicalMaterial({
         color: 0xf4f9ff,
         emissive: new THREE.Color(CONFIG.colors.pearlBlush),
-        emissiveIntensity: 0.18,
-        metalness: 0.14,
-        roughness: 0.06,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        ior: 1.52,
-        reflectivity: 1.0,
-        envMapIntensity: 2.1,
+        emissiveIntensity: 0.16,
+        metalness: 0.12,
+        roughness: 0.24,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.20,
+        ior: 1.46,
+        reflectivity: 0.72,
+        envMapIntensity: 1.25,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.88,
         flatShading: true,
     });
 
     const coreMat = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(0xffffff), 0.45),
-        emissiveIntensity: 0.30,
-        metalness: 0.20,
-        roughness: 0.05,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        ior: 1.55,
-        reflectivity: 1.0,
-        envMapIntensity: 2.4,
+        emissiveIntensity: 0.26,
+        metalness: 0.16,
+        roughness: 0.22,
+        clearcoat: 0.82,
+        clearcoatRoughness: 0.18,
+        ior: 1.48,
+        reflectivity: 0.78,
+        envMapIntensity: 1.35,
         transparent: true,
         opacity: 0.94,
         flatShading: true,
@@ -841,10 +852,6 @@ function createStar() {
 
     starMesh = flake;
     group.add(flake);
-
-    // 极轻柔的局部真实点光源，用于照亮附近松枝尖端与自身切面，绝不产生糊白光斑
-    starLight = new THREE.PointLight(CONFIG.colors.pearlBlush, 1.25, 9.5);
-    group.add(starLight);
 
     group.position.set(0, getTreeTopY(), 0);
     return group;

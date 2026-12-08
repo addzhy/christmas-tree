@@ -530,8 +530,10 @@ export function updateBackdrop() {
 /** 按当前形态动态平滑调节泛光强度：看照片与爱心环绕时自动压低泛光，避免照片高光过曝。 */
 export function updateBloomForMode(dt, mode) {
     if (!bloomPass) return;
-    const treeStrength = CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46;
-    const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.30 : treeStrength;
+    const treeStrength = CONFIG.device.isWeChat
+        ? 0.36
+        : (CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46);
+    const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.28 : treeStrength;
     const k = 1 - Math.exp(-5.0 * dt);
     bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, target, k);
 }
@@ -555,21 +557,21 @@ function setupPostProcessing(dpr) {
     const w = window.innerWidth;
     const h = window.innerHeight;
 
-    // WebGL2 开启 4x MSAA + HalfFloat 渲染目标，解决手机端与微信中后期锯齿/发糊问题
+    // WebGL2 开启 4x MSAA + HalfFloat 渲染目标；微信内置浏览器关闭 MSAA Resolve 以防 HalfFloat 脏块过曝
     const renderTarget = new THREE.WebGLRenderTarget(
         Math.max(1, Math.floor(w * dpr)),
         Math.max(1, Math.floor(h * dpr)),
         {
             type: THREE.HalfFloatType,
-            samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+            samples: renderer.capabilities.isWebGL2 && !CONFIG.device.isWeChat ? 4 : 0,
         }
     );
 
     bloomPass = new UnrealBloomPass(
         new THREE.Vector2(w, h),
-        CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46, // strength
-        0.66, // radius：更宽更柔的电影感晕光包裹
-        0.72  // threshold：让星光柔和晕开而照片不发白过曝
+        CONFIG.device.isWeChat ? 0.36 : (CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46),
+        CONFIG.device.isWeChat ? 0.52 : 0.66,
+        CONFIG.device.isWeChat ? 0.78 : 0.72
     );
 
     composer = new EffectComposer(renderer, renderTarget);

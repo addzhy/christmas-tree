@@ -16,7 +16,7 @@ import { initGestures } from './gestures.js';
 import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 
-const INTRO_DURATION = 3.2;
+const INTRO_DURATION = 4.9;          // 电影级三幕开场：特写蹦跳(1.3s) → 拉远雪花环绕上升绘线(2.4s) → 摆正归位(1.2s)
 const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转中边聚拢边成型
 const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
 const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
@@ -215,23 +215,78 @@ function animate() {
     updateDemo(dt, pickRandomPhoto);
 
     let introProgress = 1;
+    let introFx = null;
     if (!introFinished) {
         introElapsed += dt;
-        const raw = Math.min(1, introElapsed / INTRO_DURATION);
-        introProgress = easeOutCubic(raw);
+        const tIntro = introElapsed;
+        const starY = CONFIG.particles.treeHeight / 2 + 1.15;
+        const baseZ = CONFIG.camera.z;
+        const baseY = CONFIG.camera.y;
+        const baseTargetY = CONFIG.camera.targetY;
+
+        // 第 1 幕 (0 ~ 1.30s)：树尖小雪花特写 → 0.55s~1.22s 轻快蹦一下
+        // 第 2 幕 (1.30 ~ 3.70s)：镜头拉远，小雪花沿圣诞树外型螺旋环绕上升并绘出流光线，繁星紧随点亮
+        // 第 3 幕 (3.70 ~ 4.90s)：视角缓缓摆正回归基础位置，UI 优雅淡入
+        const bounceU = THREE.MathUtils.clamp((tIntro - 0.50) / 0.72, 0, 1);
+        const topperJumpY = Math.sin(bounceU * Math.PI) * 1.15;
+        const topperScale = 1.0 + Math.sin(bounceU * Math.PI) * 0.28;
+        const topperSpin = easeOutCubic(bounceU) * Math.PI * 1.5;
+
+        const traceRaw = THREE.MathUtils.clamp((tIntro - 1.28) / 2.40, 0, 1);
+        const traceProgress = traceRaw < 0.5
+            ? 2 * traceRaw * traceRaw
+            : 1 - Math.pow(-2 * traceRaw + 2, 2) / 2;
+
+        // 树冠繁星与照片紧随雪花轨迹自下而上点亮
+        const treeRaw = THREE.MathUtils.clamp((tIntro - 1.65) / 2.35, 0, 1);
+        introProgress = easeOutCubic(treeRaw);
+
+        introFx = {
+            traceProgress,
+            topperJumpY,
+            topperScale,
+            topperSpin,
+            flakeActive: tIntro >= 1.25 && tIntro <= 3.75,
+        };
 
         if (!STATE.userControllingCamera) {
-            const targetZ = CONFIG.camera.z;
-            const targetY = CONFIG.camera.y;
-            camera.position.z = THREE.MathUtils.lerp(targetZ * 1.32, targetZ, introProgress);
-            camera.position.y = THREE.MathUtils.lerp(targetY + 5.5, targetY, introProgress);
+            if (tIntro < 1.30) {
+                // 第 1 幕：雪花特写近景，随雪花蹦跳微微仰视呼吸
+                const closeU = easeOutCubic(Math.min(1, tIntro / 0.8));
+                camera.position.set(0, starY + 0.35 + topperJumpY * 0.25, THREE.MathUtils.lerp(11.5, 8.2, closeU));
+                controls.target.set(0, starY + topperJumpY * 0.35, 0);
+            } else if (tIntro < 3.70) {
+                // 第 2 幕：镜头优雅拉远并微带侧仰弧度，俯瞰雪花盘旋上升绘出树形
+                const pullU = (tIntro - 1.30) / 2.40;
+                const pullEase = easeOutCubic(pullU);
+                const orbitAngle = Math.sin(pullU * Math.PI) * 0.42;
+                const dist = THREE.MathUtils.lerp(8.2, baseZ * 1.08, pullEase);
+                const camY = THREE.MathUtils.lerp(starY + 0.35, baseY + 6.5, pullEase);
+                camera.position.set(Math.sin(orbitAngle) * dist, camY, Math.cos(orbitAngle) * dist);
+                controls.target.set(0, THREE.MathUtils.lerp(starY, baseTargetY, pullEase), 0);
+            } else {
+                // 第 3 幕：视角缓缓摆正、平稳落回基础位置
+                const settleU = Math.min(1, (tIntro - 3.70) / (INTRO_DURATION - 3.70));
+                const s = 1 - Math.pow(1 - settleU, 3);
+                const startDist = baseZ * 1.08;
+                camera.position.set(
+                    THREE.MathUtils.lerp(camera.position.x, 0, Math.min(1, dt * 4.5 + s * 0.15)),
+                    THREE.MathUtils.lerp(baseY + 6.5, baseY, s),
+                    THREE.MathUtils.lerp(startDist, baseZ, s)
+                );
+                controls.target.set(0, baseTargetY, 0);
+            }
         }
 
-        if (raw >= 0.62) {
+        if (tIntro >= 3.85) {
             document.body.classList.remove('intro-playing');
         }
-        if (raw >= 1) {
+        if (tIntro >= INTRO_DURATION) {
             introFinished = true;
+            if (!STATE.userControllingCamera) {
+                camera.position.set(0, baseY, baseZ);
+                controls.target.set(0, baseTargetY, 0);
+            }
         }
     }
 
@@ -258,7 +313,7 @@ function animate() {
     updateBackdrop();
     updateBloomForMode(dt, STATE.mode);
     updateParticles(dt, STATE.mode, STATE.focusTarget, heartBursting, introProgress);
-    updateTreeBody(dt, STATE.mode, heartBursting, introProgress);
+    updateTreeBody(dt, STATE.mode, heartBursting, introProgress, introFx);
     updateSnow();
     updateStar();
 

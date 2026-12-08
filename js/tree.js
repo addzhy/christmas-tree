@@ -21,8 +21,11 @@ let starGroup = null;
 let starMesh = null;
 let starHalo = null;
 let starFlareMat = null;
+let introFlake = null;
 let canopyPoints = null;
+let garlandCurve = null;
 let garlandTube = null;
+let garlandTotalIndices = 0;
 let garlandPoints = null;
 let heartOrbitRing = null;
 let baseGroup = null;
@@ -225,42 +228,44 @@ function createCanopyParticles(sparkleTex) {
     mainGroup.add(canopyPoints);
 }
 
-/* ---------- 2. 极细银白高光流光丝线 + 地面星河扩散涟漪 ---------- */
+/* ---------- 2. 与树枝自然融合的柔光螺旋细丝（自下而上绘制轨迹） + 地面星河涟漪 ---------- */
 
 function createSpiralStardustRibbon(sparkleTex) {
-    // 从树顶一路盘旋 7.2 圈向下，再顺滑延展到冰面扩散出 1.65 圈星河涟漪
+    // 曲线从冰面外圈收拢，紧贴树枝外缘（+0.08 贴合枝梢，绝不悬空割裂）盘旋 7.0 圈向上直达树顶
     const pts = [];
+    const floorSteps = 80;
     const treeSteps = 260;
-    const floorSteps = 90;
-    const loops = 7.2;
+    const loops = 7.0;
     const baseY = -CONFIG.particles.treeHeight / 2 - 0.35;
+    const startFloorR = CONFIG.particles.treeRadius + 0.12;
 
+    for (let j = 0; j < floorSteps; j++) {
+        const v = 1.0 - j / floorSteps;
+        const angle = -v * Math.PI * 2 * 1.5;
+        const r = startFloorR + v * 9.0;
+        const y = baseY - Math.sin(v * Math.PI) * 0.10;
+        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+    }
     for (let i = 0; i <= treeSteps; i++) {
         const u = i / treeSteps;
-        const t = 0.96 - u * 0.94;
+        const t = 0.02 + u * 0.95;
         const angle = u * Math.PI * 2 * loops;
-        const r = Math.pow(Math.max(0, 1 - t * 0.97), 1.06) * CONFIG.particles.treeRadius + 0.38;
+        const tierWave = 1.0 + 0.04 * Math.sin(t * Math.PI * 22);
+        const r = Math.pow(Math.max(0, 1 - t * 0.97), 1.08) * CONFIG.particles.treeRadius * tierWave + 0.08;
         const y = t * CONFIG.particles.treeHeight - CONFIG.particles.treeHeight / 2;
         pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
     }
-    const endAngle = Math.PI * 2 * loops;
-    const startFloorR = CONFIG.particles.treeRadius + 0.38;
-    for (let j = 1; j <= floorSteps; j++) {
-        const v = j / floorSteps;
-        const angle = endAngle + v * Math.PI * 2 * 1.65;
-        const r = startFloorR + v * 9.8;
-        const y = baseY - Math.sin(v * Math.PI) * 0.12;
-        pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
-    }
 
-    const curve = new THREE.CatmullRomCurve3(pts);
+    garlandCurve = new THREE.CatmullRomCurve3(pts);
 
-    // 极细银白流光丝线（参考图同款高光细丝质感）
-    const tubeGeo = new THREE.TubeGeometry(curve, 360, 0.032, 6, false);
+    // 纤细柔和、随主题调色的星纱细丝（开场绘线时稍亮，树冠点亮后自然融进枝叶中不割裂）
+    const tubeGeo = new THREE.TubeGeometry(garlandCurve, 340, 0.019, 6, false);
+    garlandTotalIndices = tubeGeo.index ? tubeGeo.index.count : tubeGeo.attributes.position.count;
+    const ribbonTint = new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(CONFIG.colors.pearlBlush), 0.55);
     const tubeMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        color: ribbonTint,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.24,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
     });
@@ -279,10 +284,10 @@ function createSpiralStardustRibbon(sparkleTex) {
 
     for (let i = 0; i < count; i++) {
         const u = i / count;
-        const pt = curve.getPointAt(u);
-        const spread = u > 0.75 ? 0.55 : 0.28;
+        const pt = garlandCurve.getPointAt(u);
+        const spread = u < 0.24 ? 0.50 : 0.34;
         positions[i * 3] = pt.x + (Math.random() - 0.5) * spread;
-        positions[i * 3 + 1] = pt.y + (Math.random() - 0.5) * (u > 0.75 ? 0.14 : spread * 0.8);
+        positions[i * 3 + 1] = pt.y + (Math.random() - 0.5) * (u < 0.24 ? 0.12 : spread * 0.85);
         positions[i * 3 + 2] = pt.z + (Math.random() - 0.5) * spread;
 
         const r = 11 + Math.random() * 14;
@@ -297,8 +302,8 @@ function createSpiralStardustRibbon(sparkleTex) {
         heartPositions[i * 3 + 1] = hp.y;
         heartPositions[i * 3 + 2] = hp.z * 0.45;
 
-        progress[i] = 1.0 - u;
-        sizes[i] = 0.26 + Math.random() * 0.34;
+        progress[i] = u;
+        sizes[i] = 0.24 + Math.random() * 0.30;
     }
 
     const geo = new THREE.BufferGeometry();
@@ -362,7 +367,7 @@ function createSpiralStardustRibbon(sparkleTex) {
                 vec4 tex = texture2D(uMap, gl_PointCoord);
                 if (tex.a < 0.02) discard;
                 vec3 col = mix(uColorA, uColorB, 0.4 + 0.35 * sin(vProgress * 12.0));
-                float alpha = tex.a * vPulse * mix(0.88, 0.5, uScatter);
+                float alpha = tex.a * vPulse * mix(0.56, 0.36, uScatter);
                 gl_FragColor = vec4(col * tex.rgb, alpha);
             }
         `,
@@ -541,7 +546,7 @@ function createBaseAccent() {
 
 /* ---------- 每帧更新 ---------- */
 
-export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 1) {
+export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 1, introFx = null) {
     const targetVis = mode === 'TREE' ? 1 : 0;
     treeVisibility = THREE.MathUtils.lerp(treeVisibility, targetVis, damp(6.5, dt));
     if (Math.abs(treeVisibility - targetVis) < 0.004) treeVisibility = targetVis;
@@ -558,6 +563,11 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     if (Math.abs(heartProgress - targetHeart) < 0.003) heartProgress = targetHeart;
 
     const t = clock.elapsedTime;
+    const traceProgress = introFx ? introFx.traceProgress : 1;
+    const topperJumpY = introFx ? introFx.topperJumpY : 0;
+    const topperScale = introFx ? introFx.topperScale : 1;
+    const topperSpin = introFx ? introFx.topperSpin : 0;
+    const flakeActive = Boolean(introFx && introFx.flakeActive);
 
     if (canopyPoints) {
         canopyPoints.material.uniforms.uTime.value = t;
@@ -567,16 +577,33 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (garlandTube) {
-        garlandTube.visible = treeVisibility > 0.01 && introProgress > 0.12;
-        const introEase = THREE.MathUtils.smoothstep(introProgress, 0.15, 0.95);
-        garlandTube.material.opacity = treeVisibility * (0.68 + 0.12 * Math.sin(t * 2.0)) * introEase;
+        const drawCount = Math.floor(garlandTotalIndices * THREE.MathUtils.clamp(traceProgress, 0, 1));
+        garlandTube.geometry.setDrawRange(0, drawCount);
+        garlandTube.visible = treeVisibility > 0.01 && drawCount > 0;
+        // 开场绘线时稍显清晰，树冠点亮后柔化至 0.23 与枝叶浑然一体不割裂
+        const baseAlpha = THREE.MathUtils.lerp(0.42, 0.23, introProgress);
+        garlandTube.material.opacity = treeVisibility * (baseAlpha + 0.04 * Math.sin(t * 2.0));
     }
 
     if (garlandPoints) {
         garlandPoints.material.uniforms.uTime.value = t;
         garlandPoints.material.uniforms.uScatter.value = scatterProgress;
         garlandPoints.material.uniforms.uHeart.value = heartProgress;
-        garlandPoints.material.uniforms.uIntro.value = introProgress;
+        garlandPoints.material.uniforms.uIntro.value = traceProgress;
+    }
+
+    // 开场精灵雪花沿螺旋轨迹自下而上飞舞，轨迹化作流光线
+    if (introFlake && garlandCurve) {
+        introFlake.visible = flakeActive && mode === 'TREE';
+        if (introFlake.visible) {
+            const u = THREE.MathUtils.clamp(traceProgress, 0.001, 0.999);
+            const pt = garlandCurve.getPointAt(u);
+            introFlake.position.copy(pt);
+            introFlake.lookAt(camera.position);
+            introFlake.rotation.z += t * 3.2;
+            const s = 0.55 * Math.sin(Math.min(1, u * 6) * Math.PI * 0.5) * (1 - Math.max(0, (u - 0.92) / 0.08));
+            introFlake.scale.setScalar(Math.max(0.01, s));
+        }
     }
 
     if (heartOrbitRing) {
@@ -586,18 +613,20 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     }
 
     if (baseGroup && baseRippleMat) {
-        baseGroup.visible = treeVisibility > 0.01;
-        const baseGate = THREE.MathUtils.smoothstep(introProgress, 0.0, 0.35);
+        baseGroup.visible = treeVisibility > 0.01 && traceProgress > 0.02;
+        const baseGate = THREE.MathUtils.smoothstep(traceProgress, 0.0, 0.25);
         baseRippleMat.uniforms.uTime.value = t;
         baseRippleMat.uniforms.uOpacity.value = treeVisibility * baseGate;
     }
 
     if (starGroup) {
-        const starGate = THREE.MathUtils.smoothstep(introProgress, 0.72, 0.98);
-        const desiredStar = targetVis * starGate;
-        const starScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(7.0, dt));
-        starGroup.scale.setScalar(Math.max(0.001, starScale));
-        starGroup.visible = starScale > 0.02;
+        const baseY = CONFIG.particles.treeHeight / 2 + 1.15;
+        starGroup.position.y = baseY + topperJumpY;
+        const desiredStar = targetVis * topperScale;
+        const curScale = THREE.MathUtils.lerp(starGroup.scale.x, desiredStar, damp(10.0, dt));
+        starGroup.scale.setScalar(Math.max(0.001, curScale));
+        starGroup.visible = curScale > 0.02;
+        starGroup.userData.extraSpin = topperSpin;
     }
 }
 
@@ -629,8 +658,8 @@ export function updateStar() {
 
     const t = clock.elapsedTime;
     if (starMesh) {
-        // 雪花绕自身中心优雅缓慢旋舞，柔和折射霜光不过曝
-        starMesh.rotation.z = t * 0.26;
+        // 雪花绕自身中心优雅缓慢旋舞，开场蹦跳时附加轻快旋转
+        starMesh.rotation.z = t * 0.26 + (starGroup.userData.extraSpin || 0);
         starMesh.traverse((child) => {
             if (child.isMesh && child.material?.emissiveIntensity !== undefined) {
                 child.material.emissiveIntensity = 0.36 + 0.12 * Math.sin(t * 2.0);
@@ -804,6 +833,11 @@ function createStar() {
     const flareMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), starFlareMat);
     flareMesh.position.z = -0.15;
     group.add(flareMesh);
+
+    // 克隆一朵轻巧发光的引导雪花精灵，用于开场沿圣诞树螺旋轨道上升绘线
+    introFlake = flake.clone();
+    introFlake.visible = false;
+    mainGroup.add(introFlake);
 
     group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.15, 0);
     return group;

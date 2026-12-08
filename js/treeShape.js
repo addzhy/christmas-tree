@@ -295,31 +295,116 @@ export function evalHeartContourPoint(u, expand = 1.0, zOffset = 0) {
     };
 }
 
+// 预计算心形轮廓等弧长查找表 + 闭合多边形，彻底消除参数方程在心窝(u=0)与心尖(u=π)驻点处粒子堆叠成竖线的问题
+const HEART_LUT_STEPS = 512;
+const HEART_ARC_U = new Float32Array(HEART_LUT_STEPS + 1);
+const HEART_ARC_LEN = new Float32Array(HEART_LUT_STEPS + 1);
+const HEART_POLY_STEPS = 128;
+const HEART_POLY_X = new Float32Array(HEART_POLY_STEPS);
+const HEART_POLY_Y = new Float32Array(HEART_POLY_STEPS);
+let HEART_TOTAL_LEN = 0;
+
+(function initHeartGeometryLUT() {
+    let prevX = 0;
+    let prevY = 5 * HEART_SCALE;
+    HEART_ARC_U[0] = 0;
+    HEART_ARC_LEN[0] = 0;
+    for (let i = 1; i <= HEART_LUT_STEPS; i++) {
+        const u = (i / HEART_LUT_STEPS) * Math.PI * 2;
+        const s = Math.sin(u);
+        const x = 16 * s * s * s * HEART_SCALE;
+        const y = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * HEART_SCALE;
+        HEART_TOTAL_LEN += Math.hypot(x - prevX, y - prevY);
+        HEART_ARC_U[i] = u;
+        HEART_ARC_LEN[i] = HEART_TOTAL_LEN;
+        prevX = x;
+        prevY = y;
+    }
+
+    for (let i = 0; i < HEART_POLY_STEPS; i++) {
+        const u = (i / HEART_POLY_STEPS) * Math.PI * 2;
+        const s = Math.sin(u);
+        HEART_POLY_X[i] = 16 * s * s * s * HEART_SCALE;
+        HEART_POLY_Y[i] = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * HEART_SCALE;
+    }
+})();
+
+function sampleUniformHeartU(fraction) {
+    const target = (((fraction % 1) + 1) % 1) * HEART_TOTAL_LEN;
+    let lo = 0;
+    let hi = HEART_LUT_STEPS;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (HEART_ARC_LEN[mid] < target) lo = mid + 1;
+        else hi = mid;
+    }
+    const idx = Math.max(1, lo);
+    const l0 = HEART_ARC_LEN[idx - 1];
+    const l1 = HEART_ARC_LEN[idx];
+    const alpha = l1 > l0 ? (target - l0) / (l1 - l0) : 0;
+    return lerp(HEART_ARC_U[idx - 1], HEART_ARC_U[idx], alpha);
+}
+
+function isInsideHeart2D(x, y) {
+    let inside = false;
+    for (let i = 0, j = HEART_POLY_STEPS - 1; i < HEART_POLY_STEPS; j = i++) {
+        const xi = HEART_POLY_X[i];
+        const yi = HEART_POLY_Y[i];
+        const xj = HEART_POLY_X[j];
+        const yj = HEART_POLY_Y[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
 export function sampleHeartPoint(index = 0) {
-    // 使用均匀的 3D 饱满心形曲面 + 内部体量分布，彻底消除侧面观看时「中间一道扁平密带、两侧稀疏割裂」的问题
-    const u = ((index * 2.39996323) % (Math.PI * 2)) + (Math.random() - 0.5) * 0.14;
-    const isShell = Math.random() < 0.52;
+    const maxThickness = 3.6;
 
-    // 纬度角 lat ∈ [-π/2, +π/2]：控制前后鼓起厚度；cos(lat) 决定截面收缩，sin(lat) 决定 Z 深度
-    // 使用均匀 sinLat 让饱满曲面在 Z 方向分布均匀，不再堆积在 z=0 平面上
-    const sinLat = (Math.random() * 2 - 1) * 0.96;
-    const cosLat = Math.sqrt(Math.max(0.02, 1.0 - sinLat * sinLat));
+    // 26% 轮廓层：严格按等弧长均匀采样，勾出清晰柔美的心形边线而不聚集在心窝/心尖
+    if (Math.random() < 0.26) {
+        const frac = ((index * 0.61803398875) % 1) + (Math.random() - 0.5) * 0.02;
+        const u = sampleUniformHeartU(frac);
+        const sinLat = (Math.random() * 2 - 1) * 0.65;
+        const cosLat = Math.sqrt(Math.max(0.1, 1.0 - sinLat * sinLat));
+        const expand = 0.90 + 0.10 * cosLat + (Math.random() - 0.5) * 0.04;
+        const pt = evalHeartContourPoint(u, expand, sinLat * 1.45);
+        return {
+            x: pt.x + (Math.random() - 0.5) * 0.20,
+            y: pt.y + (Math.random() - 0.5) * 0.20,
+            z: pt.z + (Math.random() - 0.5) * 0.20,
+            isOutline: true,
+        };
+    }
 
-    // 3D 外壳粒子沿饱满心形曲面均匀排布；内部体量粒子平滑填充心体内部
-    const radial = isShell
-        ? 0.88 + Math.random() * 0.14
-        : Math.pow(Math.random(), 0.45) * 0.90;
+    // 74% 内部体量：2D 均匀面积拒绝采样，彻底消除中心竖直亮线与射线汇聚
+    const halfW = 16 * HEART_SCALE;
+    const minY = -17 * HEART_SCALE;
+    const maxY = 12 * HEART_SCALE;
+    let x = 0;
+    let y = 0;
+    for (let tries = 0; tries < 24; tries++) {
+        const cx = (Math.random() * 2 - 1) * halfW;
+        const cy = minY + Math.random() * (maxY - minY);
+        if (isInsideHeart2D(cx, cy)) {
+            x = cx;
+            y = cy;
+            break;
+        }
+    }
 
-    // 截面轻微圆润收缩（pow 0.62 保留正面清晰心形轮廓，同时侧面呈流畅圆润的立体饱满弧线）
-    const expand = radial * Math.pow(cosLat, 0.62);
-    const maxThickness = 3.65;
-    const z = radial * sinLat * maxThickness;
+    // 饱满 3D 枕形厚度：中心厚、向边缘平滑收薄，侧面呈现流畅圆润的立体弧面
+    const nx = x / halfW;
+    const ny = (y + 2.0 * HEART_SCALE) / (14.5 * HEART_SCALE);
+    const r2 = Math.min(0.96, nx * nx + ny * ny);
+    const localThickness = maxThickness * Math.sqrt(1.0 - r2 * 0.72);
+    const z = (Math.random() * 2 - 1) * localThickness;
 
-    const pt = evalHeartContourPoint(u, expand, z);
     return {
-        x: pt.x + (Math.random() - 0.5) * 0.24,
-        y: pt.y + (Math.random() - 0.5) * 0.24,
-        z: pt.z + (Math.random() - 0.5) * 0.24,
-        isOutline: isShell && Math.abs(sinLat) < 0.35,
+        x: x + (Math.random() - 0.5) * 0.18,
+        y: y + HEART_Y_OFFSET + (Math.random() - 0.5) * 0.18,
+        z,
+        isOutline: false,
     };
 }

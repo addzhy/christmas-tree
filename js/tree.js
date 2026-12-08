@@ -150,6 +150,8 @@ function createCanopyParticles(sparkleTex) {
             uHeart: { value: 0 },
             uIntro: { value: 0 },
             uGrowY: { value: 30.0 },
+            uFlakePos: { value: new THREE.Vector3(0, 30, 0) },
+            uFlying: { value: 0 },
             uPixelRatio: { value: Math.min(window.devicePixelRatio, CONFIG.render.pixelRatio) },
             uMap: { value: sparkleTex },
         },
@@ -166,6 +168,8 @@ function createCanopyParticles(sparkleTex) {
             uniform float uHeart;
             uniform float uIntro;
             uniform float uGrowY;
+            uniform vec3 uFlakePos;
+            uniform float uFlying;
             uniform float uPixelRatio;
 
             varying vec3 vColor;
@@ -175,12 +179,20 @@ function createCanopyParticles(sparkleTex) {
                 vec3 basePos = mix(position, aHeartPos, uHeart);
                 vec3 pos = mix(basePos, aScatterPos, uScatter);
 
-                // 开场动画：紧跟大雪花高度自下而上渐次浮现（严格保持 edge0 < edge1，确保各端 GPU 表现一致）
-                float reveal = 1.0 - smoothstep(uGrowY - 2.8, uGrowY + 1.4, position.y);
+                // 开场动画：带有机错落扰动，紧跟大雪花高度自下而上逐簇点亮（严格保持 edge0 < edge1）
+                float yJitter = sin(aPhase * 5.7) * 0.95 + cos(aPhase * 2.3) * 0.50;
+                float reveal = 1.0 - smoothstep(uGrowY - 2.6, uGrowY + 1.4, position.y + yJitter);
                 reveal = mix(reveal, 1.0, smoothstep(0.98, 1.0, uIntro));
-                float flash = exp(-pow((position.y - uGrowY) * 0.55, 2.0))
-                            * smoothstep(0.01, 0.08, uIntro)
-                            * (1.0 - smoothstep(0.88, 1.0, uIntro));
+
+                // 1) 点亮瞬间「闪一下」脉冲：粒子刚浮现时瞬间绽放碎钻高光，再灵动收稳
+                float introActive = smoothstep(0.01, 0.06, uIntro) * (1.0 - smoothstep(0.93, 1.0, uIntro));
+                float sparkFlicker = 0.65 + 0.35 * sin(uTime * 15.0 + aPhase * 11.3);
+                float ignite = sin(reveal * 3.1415926) * pow(1.0 - reveal, 0.45) * introActive * sparkFlicker;
+
+                // 2) 大雪花本体掠过激发的 3D 邻近星芒（雪花擦过哪一簇枝叶，哪一簇就跟着亮一下）
+                float dFlake = length(position - uFlakePos);
+                float wakeSpark = exp(-dFlake * dFlake * 0.085) * uFlying * (0.55 + 0.45 * sparkFlicker);
+                float burst = clamp(ignite * 1.45 + wakeSpark * 1.15, 0.0, 2.2);
 
                 float swirlAngle = (1.0 - reveal) * 0.42;
                 float cs = cos(swirlAngle);
@@ -207,11 +219,14 @@ function createCanopyParticles(sparkleTex) {
                 float twinkle = mix(slowGlow, 0.54 + 0.46 * pow(fastTwinkle, 1.5), aSparkle);
 
                 float dist = max(-mvPosition.z, 1.0);
-                float introScale = reveal * (1.0 + flash * 0.85);
+                float introScale = reveal * (1.0 + burst * (0.95 + 0.55 * aSparkle));
                 gl_PointSize = aSize * twinkle * introScale * uPixelRatio * (255.0 / dist);
 
-                vColor = mix(aColor, vec3(1.0, 0.97, 0.99), flash * 0.62 + aSparkle * pow(fastTwinkle, 3.6) * 0.32);
-                vAlpha = (0.62 + 0.38 * twinkle) * mix(1.0, 0.76, uScatter) * reveal;
+                // 点亮瞬间闪出一抹晶白暖金高光（微超 1.0 触发细腻 Bloom 泛光），随后柔和落回本色
+                vec3 flashTint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 1.0, 1.0), aSparkle);
+                vColor = mix(aColor, flashTint * 1.38, clamp(burst * 0.72 + aSparkle * pow(fastTwinkle, 3.6) * 0.32, 0.0, 1.0));
+                float revealGate = smoothstep(0.02, 0.18, reveal);
+                vAlpha = clamp((0.62 + 0.38 * twinkle) * reveal + burst * 0.48 * revealGate, 0.0, 1.0) * mix(1.0, 0.76, uScatter);
             }
         `,
         fragmentShader: `
@@ -326,6 +341,7 @@ function createSpiralStardustRibbon(sparkleTex) {
 
             varying float vPulse;
             varying float vProgress;
+            varying float vFlash;
 
             void main() {
                 vec3 basePos = mix(position, aHeartPos, uHeart);
@@ -336,12 +352,19 @@ function createSpiralStardustRibbon(sparkleTex) {
                 float reveal = 1.0 - smoothstep(uIntro - 0.10, uIntro + 0.015, aProgress);
                 reveal = mix(reveal, 1.0, smoothstep(0.96, 1.0, uIntro));
                 reveal *= smoothstep(0.0, 0.02, uIntro);
+
+                // 紧贴大雪花身后刚绘出的星尘闪一下，营造流光落笔的灵动感
+                float active = smoothstep(0.01, 0.05, uIntro) * (1.0 - smoothstep(0.95, 1.0, uIntro));
+                float headFlash = exp(-pow((uIntro - aProgress) * 24.0, 2.0)) * step(aProgress, uIntro + 0.015) * active;
+                float sparkle = 0.72 + 0.28 * sin(uTime * 16.0 + aProgress * 95.0);
+                vFlash = headFlash * sparkle;
+
                 float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
-                vPulse = (0.42 + 0.48 * wave) * reveal;
+                vPulse = clamp((0.42 + 0.48 * wave) * reveal + vFlash * 0.75, 0.0, 1.35);
                 vProgress = aProgress;
 
                 float dist = max(-mvPosition.z, 1.0);
-                gl_PointSize = aSize * (0.78 + 0.46 * wave) * reveal * uPixelRatio * (235.0 / dist);
+                gl_PointSize = aSize * (0.78 + 0.46 * wave + vFlash * 1.25) * reveal * uPixelRatio * (235.0 / dist);
             }
         `,
         fragmentShader: `
@@ -352,13 +375,15 @@ function createSpiralStardustRibbon(sparkleTex) {
 
             varying float vPulse;
             varying float vProgress;
+            varying float vFlash;
 
             void main() {
                 vec4 tex = texture2D(uMap, gl_PointCoord);
                 if (tex.a < 0.02) discard;
                 vec3 col = mix(uColorA, uColorB, 0.4 + 0.35 * sin(vProgress * 12.0));
+                col = mix(col, vec3(1.36, 1.32, 1.26), clamp(vFlash * 0.80, 0.0, 1.0));
                 float alpha = tex.a * vPulse * mix(0.56, 0.36, uScatter);
-                gl_FragColor = vec4(col * tex.rgb, alpha);
+                gl_FragColor = vec4(col * tex.rgb, clamp(alpha, 0.0, 1.0));
             }
         `,
         transparent: true,
@@ -560,11 +585,18 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     const settleScale = introFx ? (introFx.settleScale || 1) : 1;
 
     if (canopyPoints) {
+        const flyingNow = isFlying && mode === 'TREE' && traceProgress > 0.005;
+        if (flyingNow && garlandCurve) {
+            garlandCurve.getPointAt(THREE.MathUtils.clamp(traceProgress, 0, 1), _tmpFlakePos);
+            _tmpFlakePos.y += hoverBob;
+            canopyPoints.material.uniforms.uFlakePos.value.copy(_tmpFlakePos);
+        }
         canopyPoints.material.uniforms.uTime.value = t;
         canopyPoints.material.uniforms.uScatter.value = scatterProgress;
         canopyPoints.material.uniforms.uHeart.value = heartProgress;
         canopyPoints.material.uniforms.uIntro.value = introProgress;
         canopyPoints.material.uniforms.uGrowY.value = growY;
+        canopyPoints.material.uniforms.uFlying.value = flyingNow ? 1.0 : 0.0;
     }
 
     if (garlandTube) {

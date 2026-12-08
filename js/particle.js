@@ -176,8 +176,10 @@ export class Particle {
 
         let introGate = 1;
         if (introProgress < 1 && mode === 'TREE') {
-            const span = this.type === 'PHOTO' ? 2.8 : 1.8;
-            introGate = THREE.MathUtils.smoothstep(introGrowY, this.posTree.y - 0.6, this.posTree.y + span);
+            const span = this.type === 'PHOTO' ? 2.6 : 1.7;
+            const gate = THREE.MathUtils.smoothstep(introGrowY, this.posTree.y - 0.6, this.posTree.y + span);
+            const popAmt = this.type === 'PHOTO' ? 0.10 : 0.36;
+            introGate = gate * (1.0 + Math.sin(gate * Math.PI) * popAmt);
         }
 
         const desiredScale = this.targetScale(mode, isFocused, heartBursting) * introGate;

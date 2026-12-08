@@ -63,8 +63,8 @@ export function createTree() {
 }
 
 function getPointSizeScale() {
-    if (CONFIG.device.isMobile && CONFIG.device.isPortrait) return 1.42;
-    if (CONFIG.device.isMobile) return 1.18;
+    if (CONFIG.device.isMobile && CONFIG.device.isPortrait) return 1.12;
+    if (CONFIG.device.isMobile) return 1.06;
     return 1.0;
 }
 
@@ -238,10 +238,12 @@ function createCanopyParticles(sparkleTex) {
                 // 仅 15% 枝梢碎钻与点亮瞬间带细星芒，其余 85% 为纯柔焦光晕球
                 vStarWeight = clamp(smoothstep(0.72, 1.0, aSparkle) + burst * 0.65, 0.0, 1.0);
 
+                // 手机端粒子在屏幕空间更密集，同步平衡加法混合亮度，对齐电脑端通透观感
+                float mobileDim = mix(1.0, 0.70, clamp((uSizeScale - 1.0) / 0.12, 0.0, 1.0));
                 vec3 flashTint = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 1.0, 1.0), aSparkle);
-                vColor = mix(aColor, flashTint * 1.18, clamp(burst * 0.65 + aSparkle * pow(fastTwinkle, 3.6) * 0.28, 0.0, 1.0));
+                vColor = mix(aColor, flashTint * 1.16, clamp(burst * 0.65 + aSparkle * pow(fastTwinkle, 3.6) * 0.28, 0.0, 1.0));
                 float revealGate = smoothstep(0.02, 0.18, reveal);
-                vAlpha = clamp((0.56 + 0.36 * twinkle) * reveal + burst * 0.32 * revealGate, 0.0, 0.92) * mix(1.0, 0.76, uScatter) * nearFade;
+                vAlpha = clamp((0.56 + 0.36 * twinkle) * reveal + burst * 0.32 * revealGate, 0.0, 0.92) * mix(1.0, 0.76, uScatter) * nearFade * mobileDim;
             }
         `,
         fragmentShader: `
@@ -396,8 +398,9 @@ function createSpiralStardustRibbon(sparkleTex) {
 
                 float eyeDist = -mvPosition.z;
                 float nearFade = smoothstep(2.2, 6.5, eyeDist);
+                float mobileDim = mix(1.0, 0.72, clamp((uSizeScale - 1.0) / 0.12, 0.0, 1.0));
                 float wave = 0.5 + 0.5 * sin(aProgress * 18.0 - uTime * 2.6);
-                vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade * activeMask;
+                vPulse = clamp((0.52 + 0.46 * wave) * reveal + vFlash * 0.55, 0.0, 1.15) * nearFade * activeMask * mobileDim;
                 vProgress = aProgress;
 
                 float dist = max(eyeDist, 3.0);

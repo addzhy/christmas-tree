@@ -531,8 +531,8 @@ export function updateBackdrop() {
 export function updateBloomForMode(dt, mode) {
     if (!bloomPass) return;
     const treeStrength = CONFIG.device.isWeChat
-        ? 0.36
-        : (CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46);
+        ? 0.34
+        : (CONFIG.device.isMobile ? 0.36 : 0.44);
     const target = mode === 'FOCUS' ? 0.14 : mode === 'HEART' ? 0.28 : treeStrength;
     const k = 1 - Math.exp(-5.0 * dt);
     bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, target, k);
@@ -569,9 +569,9 @@ function setupPostProcessing(dpr) {
 
     bloomPass = new UnrealBloomPass(
         new THREE.Vector2(w, h),
-        CONFIG.device.isWeChat ? 0.36 : (CONFIG.device.isMobile && CONFIG.device.isPortrait ? 0.52 : 0.46),
-        CONFIG.device.isWeChat ? 0.52 : 0.66,
-        CONFIG.device.isWeChat ? 0.78 : 0.72
+        CONFIG.device.isWeChat ? 0.34 : (CONFIG.device.isMobile ? 0.36 : 0.44),
+        CONFIG.device.isMobile || CONFIG.device.isWeChat ? 0.52 : 0.64,
+        CONFIG.device.isMobile || CONFIG.device.isWeChat ? 0.78 : 0.72
     );
 
     composer = new EffectComposer(renderer, renderTarget);

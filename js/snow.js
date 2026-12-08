@@ -42,12 +42,13 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
+    uniform float uOpacity;
     varying float vAlpha;
 
     void main() {
         float d = length(gl_PointCoord - 0.5);
         if (d > 0.5) discard;
-        float a = pow(smoothstep(0.5, 0.0, d), 2.2) * vAlpha;
+        float a = pow(smoothstep(0.5, 0.0, d), 2.2) * vAlpha * uOpacity;
         gl_FragColor = vec4(1.0, 0.98, 1.0, a);
     }
 `;
@@ -83,6 +84,7 @@ export function createSnow() {
         uniforms: {
             uTime: { value: 0 },
             uSize: { value: CONFIG.particles.snowSize },
+            uOpacity: { value: 1 },
             uPixelRatio: { value: renderer.getPixelRatio() },
         },
         vertexShader,
@@ -101,7 +103,8 @@ export function createSnow() {
     });
 }
 
-export function updateSnow() {
+export function updateSnow(bgReveal = 1) {
     if (!material) return;
     material.uniforms.uTime.value = clock.elapsedTime;
+    material.uniforms.uOpacity.value = bgReveal;
 }

@@ -157,11 +157,15 @@ export function getTreeTopY() {
     return CONFIG.particles.treeHeight / 2 + 1.15;
 }
 
+export function getTreeHoverTopY() {
+    return getTreeTopY() + 2.35;
+}
+
 /**
  * 圣诞树外型螺旋轨迹曲线（大雪花本体开场飞行轨道 + 柔光外型细丝）：
  * 1. 从冰湖近景右前方缓缓滑入树底外缘（给开场特写留出干净空间）
  * 2. 贴合 11 层雪松枝叶轮廓自下而上盘旋 5.5 圈
- * 3. 最后收拢优雅落位到树尖雪花冠中心 (0, getTreeTopY(), 0)
+ * 3. 收拢停在离树尖偏高的悬停位置 (0, getTreeHoverTopY(), 0)，等待最后“往下一坐”落定树尖
  */
 export function createGarlandCurve(loops = 5.5, floorSteps = 44, treeSteps = 260, crownSteps = 36) {
     const pts = [];
@@ -193,17 +197,17 @@ export function createGarlandCurve(loops = 5.5, floorSteps = 44, treeSteps = 260
         pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
     }
 
-    // 3. 树尖收拢落位段：平滑旋入正中心树尖位置
+    // 3. 树尖上方偏高悬停收拢段：平滑旋入树尖正上方偏高处，留出「往下一坐」的空间
     const spiralEndAngle = entryEndAngle + Math.PI * 2 * loops;
     const endR = treeOuterRadius(topT) + 0.12;
     const startCrownY = yOf(topT);
-    const topY = getTreeTopY();
+    const hoverTopY = getTreeHoverTopY();
     for (let k = 1; k <= crownSteps; k++) {
         const c = k / crownSteps;
         const easeC = c * c * (3 - 2 * c);
         const angle = spiralEndAngle + c * Math.PI * 0.9;
         const r = lerp(endR, 0, Math.pow(c, 0.85));
-        const y = lerp(startCrownY, topY, easeC);
+        const y = lerp(startCrownY, hoverTopY, easeC);
         pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
     }
 

@@ -30,8 +30,6 @@ let crownRingOuterMat = null;
 let crownOrbitDots = null;
 let crownShockwave = null;
 let ambientMotes = null;
-let velvetCore = null;
-let velvetCoreMat = null;
 let canopyPoints = null;
 let garlandCurve = null;
 let garlandTube = null;
@@ -48,7 +46,6 @@ let heartProgress = 0;   // 1 = HEART（散开后聚拢）
 export function createTree() {
     const sparkleTex = createSparkleTexture();
 
-    createVelvetCore();
     createCanopyParticles(sparkleTex);
     createSpiralStardustRibbon(sparkleTex);
     createHeartOrbitHalo();
@@ -671,13 +668,6 @@ export function updateTreeBody(dt, mode, heartBursting = false, introProgress = 
     const settleScale = introFx ? (introFx.settleScale || 1) : 1;
     const finaleProgress = introFx ? (introFx.finaleProgress ?? 0) : 1;
 
-    if (velvetCore && velvetCoreMat) {
-        const coreAlpha = treeVisibility * THREE.MathUtils.smoothstep(introProgress, 0.05, 0.92);
-        velvetCore.visible = coreAlpha > 0.01;
-        velvetCoreMat.uniforms.uGrowY.value = growY;
-        velvetCoreMat.uniforms.uOpacity.value = coreAlpha;
-    }
-
     if (canopyPoints) {
         const flyingNow = isFlying && mode === 'TREE' && traceProgress > 0.005;
         if (flyingNow && garlandCurve) {
@@ -999,62 +989,7 @@ function createStar() {
     return group;
 }
 
-/* ---------- 5.5 深丝绒暗夜内芯（恢复高级珠宝雕塑对比度） & 常驻升空星尘 ---------- */
-
-function createVelvetCore() {
-    const h = CONFIG.particles.treeHeight * 0.94;
-    const r = CONFIG.particles.treeRadius * 0.72;
-    const geo = new THREE.ConeGeometry(r, h, 40, 24, true);
-    const tintDeep = new THREE.Color(CONFIG.colors.bg).lerp(new THREE.Color(CONFIG.colors.deepRose), 0.22);
-    const tintRim = new THREE.Color(CONFIG.colors.deepRose).lerp(new THREE.Color(CONFIG.colors.softRose), 0.28);
-
-    velvetCoreMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uColorCore: { value: tintDeep },
-            uColorRim: { value: tintRim },
-            uGrowY: { value: 30.0 },
-            uOpacity: { value: 1.0 },
-        },
-        vertexShader: `
-            varying vec3 vNormalV;
-            varying vec3 vViewDir;
-            varying float vLocalY;
-            varying float vNormH;
-            void main() {
-                vLocalY = position.y;
-                vNormH = clamp((position.y + ${(h / 2).toFixed(2)}) / ${h.toFixed(2)}, 0.0, 1.0);
-                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-                vNormalV = normalize(normalMatrix * normal);
-                vViewDir = normalize(-mvPos.xyz);
-                gl_Position = projectionMatrix * mvPos;
-            }
-        `,
-        fragmentShader: `
-            uniform vec3 uColorCore;
-            uniform vec3 uColorRim;
-            uniform float uGrowY;
-            uniform float uOpacity;
-            varying vec3 vNormalV;
-            varying vec3 vViewDir;
-            varying float vLocalY;
-            varying float vNormH;
-            void main() {
-                float reveal = 1.0 - smoothstep(uGrowY - 3.0, uGrowY + 1.0, vLocalY);
-                float edgeFade = smoothstep(0.0, 0.14, vNormH) * (1.0 - smoothstep(0.84, 1.0, vNormH));
-                float fresnel = pow(1.0 - abs(dot(normalize(vNormalV), normalize(vViewDir))), 2.2);
-                vec3 col = mix(uColorCore, uColorRim, fresnel * 0.35);
-                float alpha = (0.78 - fresnel * 0.28) * edgeFade * reveal * uOpacity;
-                if (alpha < 0.01) discard;
-                gl_FragColor = vec4(col, alpha);
-            }
-        `,
-        transparent: true,
-        depthWrite: true,
-    });
-    velvetCore = new THREE.Mesh(geo, velvetCoreMat);
-    velvetCore.position.y = -0.35;
-    mainGroup.add(velvetCore);
-}
+/* ---------- 5.5 常驻升空星尘 ---------- */
 
 function createAmbientMotes(sparkleTex) {
     const count = 48;

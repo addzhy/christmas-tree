@@ -18,7 +18,7 @@ import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { damp } from './utils.js';
 
-const INTRO_DURATION = 9.6;          // 漆黑雪花特写 → 盘旋绘树 → 树顶特写边转边落 → 往下一坐微震 → 背景铺开镜头拉远
+const INTRO_DURATION = 9.3;          // 漆黑雪花特写 → 盘旋绘树 → 树顶特写快转边转边落 → 往下一坐微震 → 背景铺开镜头拉远
 const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转中边聚拢边成型
 const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
 const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
@@ -263,20 +263,20 @@ function animate() {
         const hoverFade = 1 - smootherstep((tIntro - 0.85) / 0.65);
         const hoverBob = Math.sin(tIntro * 2.1) * 0.14 * hoverFade;
 
-        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 6.45) / 1.20, 0, 1) * Math.PI);
-        const spinBoost = spinSurge * 9.6;
+        const spinSurge = Math.sin(THREE.MathUtils.clamp((tIntro - 6.50) / 0.90, 0, 1) * Math.PI);
+        const spinBoost = spinSurge * 13.5;
 
         // 蓄势微抬后重力加速下砸，落地瞬间产生顿挫回弹与余震
-        const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 7.14) / 0.22, 0, 1) * Math.PI) * -0.10;
-        const sitU = THREE.MathUtils.clamp((tIntro - 7.36) / 0.28, 0, 1);
-        const sitProgress = tIntro < 7.36 ? preLift : Math.pow(sitU, 2.35);
-        const impactDt = Math.max(0, tIntro - 7.64);
-        const quakeEnv = tIntro >= 7.64 ? Math.exp(-impactDt * 9.5) : 0;
+        const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 6.90) / 0.20, 0, 1) * Math.PI) * -0.10;
+        const sitU = THREE.MathUtils.clamp((tIntro - 7.10) / 0.28, 0, 1);
+        const sitProgress = tIntro < 7.10 ? preLift : Math.pow(sitU, 2.35);
+        const impactDt = Math.max(0, tIntro - 7.38);
+        const quakeEnv = tIntro >= 7.38 ? Math.exp(-impactDt * 9.5) : 0;
         const quakeY = -quakeEnv * Math.sin(impactDt * 34.0) * 0.42;
         const settleScale = 1.0 + quakeEnv * Math.sin(impactDt * 26.0) * 0.15;
 
-        bgReveal = smootherstep((tIntro - 7.64) / 1.05);
-        const finaleProgress = smootherstep((tIntro - 7.64) / 1.10);
+        bgReveal = smootherstep((tIntro - 7.38) / 1.05);
+        const finaleProgress = smootherstep((tIntro - 7.38) / 1.10);
 
         // 读取大雪花本体的实时坐标，让树体生长波前与跟拍镜头严格同步
         getIntroFlakePosition(traceProgress, _flakeLocal);
@@ -327,14 +327,14 @@ function animate() {
             _desiredCamPos.lerpVectors(_closeCamPos, _craneCamPos, wideBlend);
 
             // 树顶悬停快速旋转特写（稍拉远留出呼吸感）→ 边转边落微震后平滑拉远到正常全景
-            const topCloseIn = smootherstep((tIntro - 5.10) / 1.55);
-            const pullBack = smootherstep((tIntro - 7.55) / 1.85);
+            const topCloseIn = smootherstep((tIntro - 5.10) / 1.45);
+            const pullBack = smootherstep((tIntro - 7.28) / 1.85);
             const topCloseWeight = topCloseIn * (1.0 - pullBack);
             _topCloseCamPos.set(3.2, getTreeHoverTopY() - 1.1, 14.2);
             _desiredCamPos.lerp(_topCloseCamPos, topCloseWeight);
 
             // 轻微呼吸感 + 落位瞬间微微一震的相机余震
-            const breathFade = 1.0 - smootherstep((tIntro - 7.35) / 1.65);
+            const breathFade = 1.0 - smootherstep((tIntro - 7.10) / 1.65);
             _desiredCamPos.y += Math.sin(tIntro * 1.15) * 0.22 * breathFade;
             _desiredCamPos.x += Math.cos(tIntro * 0.85) * 0.16 * breathFade;
             if (quakeEnv > 0.005) {
@@ -353,7 +353,7 @@ function animate() {
             const trackAxisBlend = smootherstep((tIntro - 1.45) / 4.20);
             _desiredTarget.lerpVectors(_flakeWorld, _treeAxisTarget, trackAxisBlend);
 
-            const finalSettle = smootherstep((tIntro - 7.45) / 2.00);
+            const finalSettle = smootherstep((tIntro - 7.18) / 2.00);
             _treeAxisTarget.set(0, baseTargetY, 0);
             _desiredTarget.lerp(_treeAxisTarget, finalSettle);
 
@@ -376,7 +376,7 @@ function animate() {
             camera.lookAt(controls.target);
         }
 
-        if (tIntro >= 8.05) {
+        if (tIntro >= 7.80) {
             document.body.classList.remove('intro-playing');
         }
         if (tIntro >= INTRO_DURATION) {

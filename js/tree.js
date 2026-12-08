@@ -808,8 +808,9 @@ export function updateStar(dt = 0.016, introFx = null) {
         starGroup.rotateX(Math.cos(t * 0.54) * 0.12);
     }
 
+    const freezeSpin = Boolean(introFx && introFx.freezeSpin);
     const spinBoost = introFx ? (introFx.spinBoost || 0) : 0;
-    const spinSpeed = (starFlying ? 0.85 : 0.24) + spinBoost;
+    const spinSpeed = freezeSpin ? 0 : (starFlying ? 0.85 : 0.24) + spinBoost;
     starSpinAngle += spinSpeed * Math.min(dt, 0.1);
 
     if (starMesh) {

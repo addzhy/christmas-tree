@@ -18,7 +18,7 @@ import { initUI, hideLoader, setStatus, syncModeDock } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { damp } from './utils.js';
 
-const INTRO_DURATION = 7.9;          // 漆黑雪花特写 → 盘旋绘树 → 后半段先慢后快蓄势快转下砸 → 先慢后快拉远铺开背景
+const INTRO_DURATION = 8.1;          // 漆黑雪花特写 → 盘旋绘树 → 后半段先慢后快蓄势快转下砸 → 砸中瞬间停顿止转 → 先慢后快拉远铺开背景
 const HEART_BURST_DURATION = 0.28;   // 极短爆发，紧接着在高速旋转中边聚拢边成型
 const HEART_BULLET_DURATION = 2.05;  // 子弹时间总时长：聚拢时高速转满一圈，成型后丝滑降速到慢放
 const HEART_SLOW_SPEED = 0.16;       // 降速后的温柔慢转角速度（rad/s）
@@ -268,12 +268,13 @@ function animate() {
         const hoverFade = 1 - smootherstep((tIntro - 0.85) / 0.65);
         const hoverBob = Math.sin(tIntro * 2.1) * 0.14 * hoverFade;
 
-        // 旋转先慢后快：前段缓缓加速蓄力，临落前疾速飙升
-        const spinIn = Math.pow(THREE.MathUtils.clamp((tIntro - 5.80) / 0.85, 0, 1), 1.9);
-        const spinOut = 1 - smootherstep((tIntro - 6.65) / 0.25);
+        // 旋转先慢后快：前段缓缓加速蓄力，砸中树尖瞬间（6.72s）完全止转并停顿一下
+        const spinIn = Math.pow(THREE.MathUtils.clamp((tIntro - 5.80) / 0.78, 0, 1), 1.9);
+        const spinOut = 1 - smootherstep((tIntro - 6.56) / 0.16);
         const spinBoost = spinIn * spinOut * 15.0;
+        const freezeSpin = tIntro >= 6.70 && tIntro < 6.92;
 
-        // 蓄势微抬后先慢后快重力加速下砸，落地瞬间产生顿挫回弹与余震
+        // 蓄势微抬后先慢后快重力加速下砸，落地瞬间产生顿挫回弹与短暂定格停顿
         const preLift = Math.sin(THREE.MathUtils.clamp((tIntro - 6.24) / 0.18, 0, 1) * Math.PI) * -0.10;
         const sitU = THREE.MathUtils.clamp((tIntro - 6.42) / 0.30, 0, 1);
         const sitProgress = tIntro < 6.42 ? preLift : Math.pow(sitU, 2.6);
@@ -282,7 +283,7 @@ function animate() {
         const quakeY = -quakeEnv * Math.sin(impactDt * 34.0) * 0.42;
         const settleScale = 1.0 + quakeEnv * Math.sin(impactDt * 26.0) * 0.15;
 
-        bgReveal = easeSlowThenFast((tIntro - 6.72) / 0.90, 1.50);
+        bgReveal = easeSlowThenFast((tIntro - 6.84) / 0.90, 1.50);
         const finaleProgress = easeSlowThenFast((tIntro - 6.72) / 0.95, 1.45);
 
         // 读取大雪花本体的实时坐标，让树体生长波前与跟拍镜头严格同步
@@ -303,6 +304,7 @@ function animate() {
             isFlying,
             hoverBob,
             spinBoost,
+            freezeSpin,
             sitProgress,
             quakeY,
             settleScale,
@@ -333,9 +335,9 @@ function animate() {
             const wideBlend = smootherstep((tIntro - 0.90) / 3.10);
             _desiredCamPos.lerpVectors(_closeCamPos, _craneCamPos, wideBlend);
 
-            // 树顶悬停特写 → 落定后先慢后快加速拉远到正常全景
+            // 树顶悬停特写 → 砸中瞬间短暂定格停顿（6.72~6.88s）→ 先慢后快加速拉远到正常全景
             const topCloseIn = smootherstep((tIntro - 4.60) / 1.40);
-            const pullBack = easeSlowThenFast((tIntro - 6.72) / 0.92, 1.55);
+            const pullBack = easeSlowThenFast((tIntro - 6.88) / 0.92, 1.55);
             const topCloseWeight = topCloseIn * (1.0 - pullBack);
             _topCloseCamPos.set(3.2, getTreeHoverTopY() - 1.1, 14.2);
             _desiredCamPos.lerp(_topCloseCamPos, topCloseWeight);
@@ -354,13 +356,13 @@ function animate() {
             const axisY = THREE.MathUtils.lerp(
                 Math.max(-9.5, _flakeWorld.y * 0.58),
                 baseTargetY,
-                smootherstep((tIntro - 4.75) / 2.50)
+                smootherstep((tIntro - 4.75) / 2.65)
             );
             _treeAxisTarget.set(0, axisY, 0);
             const trackAxisBlend = smootherstep((tIntro - 1.45) / 4.20);
             _desiredTarget.lerpVectors(_flakeWorld, _treeAxisTarget, trackAxisBlend);
 
-            const finalSettle = easeSlowThenFast((tIntro - 6.72) / 0.95, 1.55);
+            const finalSettle = easeSlowThenFast((tIntro - 6.88) / 0.95, 1.55);
             _treeAxisTarget.set(0, baseTargetY, 0);
             _desiredTarget.lerp(_treeAxisTarget, finalSettle);
 
@@ -383,7 +385,7 @@ function animate() {
             camera.lookAt(controls.target);
         }
 
-        if (tIntro >= 7.15) {
+        if (tIntro >= 7.30) {
             document.body.classList.remove('intro-playing');
         }
         if (tIntro >= INTRO_DURATION) {
@@ -464,8 +466,9 @@ function updateRotation(dt, introProgress) {
             STATE.rotation.x += (0 - STATE.rotation.x) * 2.5 * dt;
         }
     } else if (!STATE.userControllingCamera) {
+        const freezeTreeSpin = !introFinished && introElapsed >= 6.70 && introElapsed < 6.92;
         const spin = !introFinished
-            ? THREE.MathUtils.lerp(0.04, 0.3, smootherstep((introElapsed - 6.8) / 2.5))
+            ? (freezeTreeSpin ? 0 : THREE.MathUtils.lerp(0.04, 0.3, smootherstep((introElapsed - 6.92) / 1.15)))
             : (STATE.mode === 'TREE' ? 0.3 : 0.1);
         STATE.rotation.y += spin * dt;
         if (STATE.mode === 'TREE') {

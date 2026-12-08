@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -642,10 +643,35 @@ function setupPostProcessing(dpr) {
         CONFIG.device.isMobile || CONFIG.device.isWeChat ? 0.78 : 0.72
     );
 
+    // 拦截任意角度下可能产生的 NaN / Inf / 极端高光尖峰，彻底杜绝微信等 WebGL 驱动中 Bloom 整块爆白
+    const sanitizePass = new ShaderPass({
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform sampler2D tDiffuse;
+            varying vec2 vUv;
+            void main() {
+                vec4 texel = texture2D(tDiffuse, vUv);
+                vec3 c = texel.rgb;
+                c.r = (c.r >= 0.0 && c.r <= 10.0) ? c.r : 0.0;
+                c.g = (c.g >= 0.0 && c.g <= 10.0) ? c.g : 0.0;
+                c.b = (c.b >= 0.0 && c.b <= 10.0) ? c.b : 0.0;
+                gl_FragColor = vec4(c, (texel.a >= 0.0 && texel.a <= 1.0) ? texel.a : 1.0);
+            }
+        `,
+    });
+
     composer = new EffectComposer(renderer, renderTarget);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(sanitizePass);
     composer.addPass(bloomPass);
 }
 

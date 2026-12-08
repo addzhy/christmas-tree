@@ -829,37 +829,28 @@ function createStar() {
     const group = new THREE.Group();
     const flake = new THREE.Group();
 
-    // 纯净通透的立体冰晶切面材质：柔和粗糙度控制镜面高光峰值，彻底避免微信 WebGL 低精度下除零产生 NaN 白块
-    const crystalMat = new THREE.MeshPhysicalMaterial({
+    // 纯净通透的立体冰晶材质：使用 MeshStandardMaterial 并去掉 flatShading 的 dFdx/dFdy 导数法线，
+    // 彻底避免特定旋转角度下微信 WebGL 驱动产生 NaN 高光（八面体本身非索引自带棱角切面）
+    const crystalMat = new THREE.MeshStandardMaterial({
         color: 0xf4f9ff,
         emissive: new THREE.Color(CONFIG.colors.pearlBlush),
         emissiveIntensity: 0.16,
-        metalness: 0.12,
-        roughness: 0.24,
-        clearcoat: 0.78,
-        clearcoatRoughness: 0.20,
-        ior: 1.46,
-        reflectivity: 0.72,
-        envMapIntensity: 1.25,
+        metalness: 0.24,
+        roughness: 0.26,
+        envMapIntensity: 1.20,
         transparent: true,
         opacity: 0.88,
-        flatShading: true,
     });
 
-    const coreMat = new THREE.MeshPhysicalMaterial({
+    const coreMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(CONFIG.colors.blushPink).lerp(new THREE.Color(0xffffff), 0.45),
         emissiveIntensity: 0.26,
-        metalness: 0.16,
-        roughness: 0.22,
-        clearcoat: 0.82,
-        clearcoatRoughness: 0.18,
-        ior: 1.48,
-        reflectivity: 0.78,
-        envMapIntensity: 1.35,
+        metalness: 0.28,
+        roughness: 0.24,
+        envMapIntensity: 1.30,
         transparent: true,
         opacity: 0.94,
-        flatShading: true,
     });
 
     // 双层错位多面体中心冰晶核，营造钻石般的立体折射感

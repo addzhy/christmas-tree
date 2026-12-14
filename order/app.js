@@ -323,9 +323,11 @@ function renderThumbs() {
         els.thumbGrid.appendChild(div);
     });
 
-    els.footerTip.textContent = state.photos.length
-        ? `已放好 ${state.photos.length} 张照片，点上面「✌️ 爱心影片」看看环绕效果～满意再填兑换码生成`
-        : '先传张照片试试看，点上方「✌️ 爱心影片」超好看';
+    if (els.footerTip) {
+        els.footerTip.textContent = state.photos.length
+            ? `已放好 ${state.photos.length} 张照片，点上面「✌️ 爱心影片」看看效果`
+            : '';
+    }
 }
 
 /* ---------- 浏览器本地 AES-256-GCM 加密（格式与 js/gift.js 完全一致） ---------- */
@@ -587,7 +589,7 @@ function showResultModal(finalUrl, withReminder = true) {
 async function generateDirectlyInFreeMode() {
     const code = (els.inputCode?.value || '').trim().toUpperCase();
     if (ORDER_CONFIG.requireCode && !code) {
-        showToast('需要填兑换码才能生成永久链接哦，点上面「加微信拿一个」找我领～', 3200);
+        showToast('还没填核销码哦，点上面「如何获取核销码」看看～', 3200);
         els.inputCode?.focus();
         return;
     }

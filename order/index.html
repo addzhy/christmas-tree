@@ -7,7 +7,7 @@
     <meta name="description" content="手势隔空操控的 3D 粒子圣诞树：握拳聚成树、比耶变爱心、照片像电影一样环绕，支持免费上传照片实时试玩。">
     <meta name="theme-color" content="#0b0510">
     <link rel="stylesheet" href="../css/fonts.css">
-    <link rel="stylesheet" href="./style.css?v=7">
+    <link rel="stylesheet" href="./style.css?v=8">
 </head>
 <body>
     <div class="studio-shell">
@@ -22,7 +22,7 @@
 
             <div class="stage-top-bar">
                 <span class="brand-badge" id="brand-badge">3D 互动圣诞树</span>
-                <span class="preview-pill">免费实时试玩 · 可拖拽旋转</span>
+                <span class="preview-pill">可拖拽旋转</span>
             </div>
 
             <div class="stage-mode-bar" role="group" aria-label="预览形态切换">
@@ -38,13 +38,13 @@
                 <header class="panel-header">
                     <h1>做一棵装满你们照片的 3D 圣诞树</h1>
                     <p class="panel-sub">
-                        支持隔空手势互动，也可以直接用手指转着看。先免费传照片玩玩看，满意了再拿兑换码生成永久链接送给 TA。
+                        支持隔空手势互动，先免费传照片试试看，满意了填核销码就能生成永久链接。
                     </p>
                     <div class="feature-tags" aria-label="核心互动玩法">
                         <span class="feature-tag">✊ 握拳聚成树</span>
-                        <span class="feature-tag">✌️ 比耶转一圈变爱心</span>
-                        <span class="feature-tag">🎞️ 照片绕爱心成影片</span>
-                        <span class="feature-tag">🤏 捏合/点照片放大</span>
+                        <span class="feature-tag">✌️ 比耶变爱心</span>
+                        <span class="feature-tag">🎞️ 照片环绕影片</span>
+                        <span class="feature-tag">🤏 点照片放大</span>
                     </div>
                 </header>
 
@@ -59,8 +59,8 @@
                     <label class="upload-dropzone" id="dropzone">
                         <input type="file" id="photo-input" accept="image/*" multiple>
                         <div class="dropzone-icon" aria-hidden="true">✦</div>
-                        <div class="dropzone-title">点这里选照片，或把照片 / 整个文件夹直接拖进来</div>
-                        <div class="dropzone-hint">传完马上就能在旁边看到 3D 效果 · 照片只在本地加密，我这边看不到原图</div>
+                        <div class="dropzone-title">点这里选照片，或直接拖进来</div>
+                        <div class="dropzone-hint">本地加密上传，我看不到原图</div>
                     </label>
 
                     <label class="folder-upload-btn" id="folder-upload-btn">
@@ -107,37 +107,16 @@
                     </div>
                 </section>
 
-                <!-- 中段自然承接：把付费预期、标准款与定制款边界提前说清 -->
-                <section class="guide-card" aria-label="生成永久链接与定制说明">
-                    <div class="guide-head">
-                        <h2>试玩满意了？怎么拿永久链接</h2>
-                        <span class="guide-note">付费前规则先说清楚</span>
-                    </div>
-                    <div class="guide-list">
-                        <div class="guide-item">
-                            <strong>标准款（自助生成）</strong>
-                            <p>就是你现在看到的这套固定树形、默认手势和配色，传好自己的照片，加我微信付完领个兑换码，填到下面就能生成永久专属链接和二维码。</p>
-                        </div>
-                        <div class="guide-item">
-                            <strong>想改树形 / 手势 / 特效？</strong>
-                            <p>调整样式或加新玩法属于私人定制，直接加微信跟我聊想法，咱们沟通好细节再给你单独做。</p>
-                        </div>
-                    </div>
-                    <button class="wechat-cta-btn" id="open-wechat-btn" type="button">
-                        <span class="wechat-dot" aria-hidden="true">💬</span>
-                        <span>点击加店长微信（领兑换码 / 聊定制）</span>
-                    </button>
-                </section>
             </div>
 
-            <!-- 底部吸底兑换操作栏 -->
+            <!-- 底部吸底核销操作栏 -->
             <footer class="panel-footer">
                 <div class="code-field" id="code-field">
                     <div class="code-label-row">
-                        <label for="input-code">填入兑换码（生成永久专属链接）</label>
-                        <button class="inline-wechat-link" id="open-wechat-inline" type="button">还没兑换码？加微信拿一个</button>
+                        <label for="input-code">填入核销码</label>
+                        <button class="inline-wechat-link" id="open-wechat-inline" type="button">如何获取核销码</button>
                     </div>
-                    <input id="input-code" type="text" maxlength="24" placeholder="输入兑换码，比如 XMAS-XXXX-XXXX" autocomplete="off">
+                    <input id="input-code" type="text" maxlength="24" placeholder="输入核销码，如 XMAS-XXXX-XXXX" autocomplete="off">
                 </div>
                 <div class="price-row" id="price-row" hidden>
                     <span class="price-label">专属定制</span>
@@ -146,21 +125,56 @@
                 <button class="unlock-btn" id="unlock-btn" type="button">
                     <span id="unlock-btn-text">生成我的专属圣诞树链接</span>
                 </button>
-                <p class="footer-tip" id="footer-tip">先传张照片试试看，点上方「✌️ 爱心影片」超好看</p>
             </footer>
         </aside>
     </div>
 
-    <!-- 店长微信好友码弹窗 -->
+    <!-- 如何获取核销码弹窗 -->
     <div class="modal-backdrop" id="wechat-modal" hidden>
         <div class="modal-card wechat-card" role="dialog" aria-modal="true" aria-labelledby="wechat-modal-title">
             <button class="modal-close" id="wechat-modal-close" type="button" aria-label="关闭">×</button>
-            <h2 id="wechat-modal-title">加我微信</h2>
-            <p class="result-desc">长按或扫码加好友，备注「圣诞树」就行。自助标准款发兑换码很快；想改树形、手势或特效也可以直接跟我聊。</p>
-            <div class="wechat-qr-wrap">
-                <img id="wechat-qr-img" src="./wechat-friend.jpg" alt="店长微信好友码">
+            <h2 id="wechat-modal-title">如何获取核销码</h2>
+
+            <div class="acquire-section">
+                <div class="acquire-step-title"><span class="acquire-num">1</span>先加店长微信</div>
+                <p class="acquire-desc">扫码或长按识别下面二维码加好友，备注「圣诞树」就行，看到消息秒发码。</p>
+                <div class="wechat-qr-wrap">
+                    <img id="wechat-qr-img" src="./wechat-friend.jpg" alt="店长微信好友码">
+                </div>
+                <p class="wechat-tip">手机微信里直接 <strong>长按二维码</strong> 就能添加</p>
             </div>
-            <p class="wechat-tip">手机微信里直接 <strong>长按上面二维码</strong> 就能识别添加</p>
+
+            <div class="acquire-section">
+                <div class="acquire-step-title"><span class="acquire-num">2</span>价格明码标价</div>
+                <div class="tier-grid">
+                    <div class="tier-box">
+                        <div class="tier-top">
+                            <strong>自助标准款</strong>
+                            <span class="tier-price">¥2</span>
+                        </div>
+                        <p>就是现在看到的固定树形 + 手势互动，自己传照片，拿核销码生成永久链接和二维码。</p>
+                    </div>
+                    <div class="tier-box tier-box-custom">
+                        <div class="tier-top">
+                            <strong>专属私人定制</strong>
+                            <span class="tier-price">¥9.9</span>
+                        </div>
+                        <p>想换树形、改整体配色氛围、加专属特效或手势，加微信直接聊想法，一对一单独给你做。</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="acquire-section">
+                <div class="acquire-step-title"><span class="acquire-num">3</span>为什么要收这两块钱？</div>
+                <p class="acquire-desc cost-honest">
+                    跟大家说句实话：你传的照片要加密存到阿里云对象存储，核销和生成链接跑在云函数上，每次发给 TA 打开看照片都要扣云端存储和流量费，再加上前期熬夜写代码、一台台调微信和手机兼容的功夫。收 2 块钱基本就是贴补服务器和流量成本，交个朋友，不靠这个割韭菜。
+                </p>
+            </div>
+
+            <div class="douyin-giveaway-box">
+                <strong>🎁 抖音粉丝免费福利</strong>
+                <p>每期抖音视频评论区都会抽粉丝<strong>免费送核销码</strong>！不急着用也可以在最新视频底下留言蹲一蹲，抽到直接私信发码～</p>
+            </div>
         </div>
     </div>
 
@@ -221,6 +235,6 @@
     <div class="toast" id="toast" hidden></div>
 
     <script src="./vendor/qrcode.js"></script>
-    <script type="module" src="./app.js?v=7"></script>
+    <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

@@ -875,46 +875,182 @@ body {
 }
 
 .inline-wechat-link {
-    border: none;
-    background: transparent;
-    padding: 0;
-    color: #8df0be;
-    font-size: 11px;
+    border: 1px solid rgba(122, 232, 178, 0.48);
+    background: rgba(46, 175, 108, 0.16);
+    padding: 4px 11px;
+    border-radius: 999px;
+    color: #9bf5c7;
+    font-size: 11.5px;
+    font-weight: 600;
     cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
 .inline-wechat-link:hover {
+    background: rgba(46, 175, 108, 0.3);
+    border-color: rgba(122, 232, 178, 0.82);
     color: #ffffff;
 }
 
-/* ============ 店长微信好友码弹窗 ============ */
+/* ============ 如何获取核销码弹窗 ============ */
+.wechat-card {
+    max-width: 430px;
+    max-height: 88dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    text-align: left;
+    padding: 22px 20px 20px;
+}
+
+.wechat-card h2 {
+    text-align: center;
+    margin-bottom: 14px;
+}
+
+.acquire-section {
+    margin-bottom: 14px;
+    padding: 12px 13px;
+    border-radius: 14px;
+    background: rgba(9, 4, 15, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.acquire-step-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 7px;
+}
+
+.acquire-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    color: #160819;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.acquire-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.62;
+    color: var(--ink-dim);
+}
+
+.cost-honest {
+    color: rgba(255, 238, 245, 0.84);
+}
+
+.tier-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.tier-box {
+    padding: 10px 11px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(var(--accent-rgb), 0.22);
+}
+
+.tier-box-custom {
+    border-color: rgba(255, 217, 125, 0.36);
+    background: rgba(255, 217, 125, 0.06);
+}
+
+.tier-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 5px;
+}
+
+.tier-top strong {
+    font-size: 12.5px;
+    color: #fff;
+}
+
+.tier-price {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+}
+
+.tier-box-custom .tier-price {
+    color: #ffd97d;
+}
+
+.tier-box p {
+    margin: 0;
+    font-size: 11.2px;
+    line-height: 1.52;
+    color: var(--ink-dim);
+}
+
 .wechat-qr-wrap {
-    margin: 12px auto 10px;
-    width: 248px;
+    margin: 10px auto 8px;
+    width: 188px;
     max-width: 100%;
-    padding: 10px;
-    border-radius: 16px;
+    padding: 8px;
+    border-radius: 14px;
     background: #ffffff;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
 }
 
 .wechat-qr-wrap img {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 .wechat-tip {
     margin: 0;
-    font-size: 12px;
+    text-align: center;
+    font-size: 11.5px;
     color: var(--ink-dim);
 }
 
 .wechat-tip strong {
     color: var(--accent);
+}
+
+.douyin-giveaway-box {
+    padding: 11px 13px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, rgba(255, 198, 217, 0.14), rgba(141, 240, 190, 0.1));
+    border: 1px solid rgba(var(--accent-rgb), 0.34);
+}
+
+.douyin-giveaway-box strong {
+    display: block;
+    font-size: 12.5px;
+    color: #ffe6a8;
+    margin-bottom: 4px;
+}
+
+.douyin-giveaway-box p {
+    margin: 0;
+    font-size: 11.8px;
+    line-height: 1.58;
+    color: var(--ink);
+}
+
+.douyin-giveaway-box p strong {
+    display: inline;
+    color: #9bf5c7;
+    margin: 0;
 }
 
 /* ============ 兑换保存强提醒弹窗与警示横幅 ============ */

@@ -950,6 +950,21 @@ body {
     color: rgba(255, 238, 245, 0.84);
 }
 
+.service-hours-pill {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: rgba(141, 240, 190, 0.1);
+    border: 1px solid rgba(122, 232, 178, 0.34);
+    color: #d6ffea;
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
+.service-hours-pill strong {
+    color: #ffe6a8;
+}
+
 .tier-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -7,7 +7,7 @@
     <meta name="description" content="手势隔空操控的 3D 粒子圣诞树：握拳聚成树、比耶变爱心、照片像电影一样环绕，支持免费上传照片实时试玩。">
     <meta name="theme-color" content="#0b0510">
     <link rel="stylesheet" href="../css/fonts.css">
-    <link rel="stylesheet" href="./style.css?v=8">
+    <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
     <div class="studio-shell">
@@ -136,8 +136,9 @@
             <h2 id="wechat-modal-title">如何获取核销码</h2>
 
             <div class="acquire-section">
-                <div class="acquire-step-title"><span class="acquire-num">1</span>先加店长微信</div>
-                <p class="acquire-desc">扫码或长按识别下面二维码加好友，备注「圣诞树」就行，看到消息秒发码。</p>
+                <div class="acquire-step-title"><span class="acquire-num">1</span>加店长微信（免验证，直接通过）</div>
+                <p class="acquire-desc">微信已经关掉好友验证啦，扫码或长按加上后，<strong>直接留言说明要标准款还是定制款并付款</strong>就行，不用干等通过。</p>
+                <div class="service-hours-pill">⏰ 店长在线：08:00 – 22:00 · <strong>上班时间超过 1 小时没回，直接买一赠一！</strong></div>
                 <div class="wechat-qr-wrap">
                     <img id="wechat-qr-img" src="./wechat-friend.jpg" alt="店长微信好友码">
                 </div>
@@ -165,9 +166,9 @@
             </div>
 
             <div class="acquire-section">
-                <div class="acquire-step-title"><span class="acquire-num">3</span>为什么要收这两块钱？</div>
+                <div class="acquire-step-title"><span class="acquire-num">3</span>义父们，为什么要收这两块钱？</div>
                 <p class="acquire-desc cost-honest">
-                    跟大家说句实话：你传的照片要加密存到阿里云对象存储，核销和生成链接跑在云函数上，每次发给 TA 打开看照片都要扣云端存储和流量费，再加上前期熬夜写代码、一台台调微信和手机兼容的功夫。收 2 块钱基本就是贴补服务器和流量成本，交个朋友，不靠这个割韭菜。
+                    各位义父大人海涵，这个网站是在校大学生自掏腰包熬夜搭出来的，真没想着割韭菜，就是想顺便赚口饭吃。大家传的照片要加密存到阿里云对象存储，生成链接跑在云函数上，每次点开看图都会实打实扣存储和流量费，再加上一台台调手机和微信兼容的头发钱……2 块钱基本就贴补个服务器成本、赏小的一顿食堂加个蛋，万分感谢各位义父支持！
                 </p>
             </div>
 
@@ -235,6 +236,6 @@
     <div class="toast" id="toast" hidden></div>
 
     <script src="./vendor/qrcode.js"></script>
-    <script type="module" src="./app.js?v=8"></script>
+    <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

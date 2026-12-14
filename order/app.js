@@ -752,6 +752,21 @@ function bindEvents() {
         }
     });
 
+    document.getElementById('copy-douyin-btn')?.addEventListener('click', async () => {
+        const dyId = '51573939233';
+        try {
+            await navigator.clipboard.writeText(dyId);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = dyId;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        }
+        showToast('已复制抖音号 51573939233，去抖音搜「努力的小宇」吧～', 2600);
+    });
+
     els.downloadQrBtn.addEventListener('click', () => {
         const canvas = els.resultQrBox.querySelector('canvas');
         const img = els.resultQrBox.querySelector('img');
